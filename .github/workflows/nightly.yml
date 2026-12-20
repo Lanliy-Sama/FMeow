@@ -1,0 +1,91 @@
+name: nightly
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: GPUI ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-2022
+          - platform: linux
+            os: ubuntu-latest
+          - platform: macos
+            os: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcb1-dev libxkbcommon-x11-dev libvulkan-dev libgl1-mesa-dev
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gpui
+
+      - name: Build
+        working-directory: gpui
+        run: cargo build --release
+
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          bin=target/release/fmeow-gpui
+          [[ "${{ matrix.platform }}" == 'windows' ]] && bin="$bin.exe"
+          cp "$bin" dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fmeow-gpui-${{ matrix.platform }}
+          path: dist/*
+
+  nightly:
+    name: Upload to Nightly release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: fmeow-gpui-*
+          merge-multiple: true
+
+      - name: Publish Nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete Nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          gh release create Nightly dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Nightly ${GITHUB_SHA::7}" \
+            --notes "Automated build of $GITHUB_SHA on $(date -u '+%Y-%m-%d %H:%M UTC')." \
+            --prerelease
