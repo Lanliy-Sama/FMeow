@@ -1,4 +1,4 @@
-<jury_angle>0.60</jury_angle>//! Dashboard view — port of `lib/views/dashboard/dashboard.dart` (desktop
+//! Dashboard view — port of `lib/views/dashboard/dashboard.dart` (desktop
 //! grid path). Geometry, dim behavior and the layout switch keep the
 //! Flutter source's exact constants; see `theme.rs` for the token values.
 
