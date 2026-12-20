@@ -1,4 +1,4 @@
-<jury_angle>0.60</jury_angle>//! Application shell — port of `lib/app.dart` + `lib/ui/scaffold/scaffold.dart`
+//! Application shell — port of `lib/app.dart` + `lib/ui/scaffold/scaffold.dart`
 //! navigation: sidebar (desktop) / bottom bar (mobile view) with the five
 //! pages, over the window chrome metrics from lib/common/layout.dart.
 
