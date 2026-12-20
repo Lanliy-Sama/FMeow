@@ -1,4 +1,4 @@
-<jury_angle>0.60</jury_angle>//! Proxies view — port of `lib/views/proxies/` (the group/proxy grid). The
+//! Proxies view — port of `lib/views/proxies/` (the group/proxy grid). The
 //! column math is `getProxiesColumns` from lib/common/layout.dart; delay
 //! colors come from lib/ui/delay_color.dart's thresholds.
 
