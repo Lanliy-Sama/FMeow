@@ -5,7 +5,7 @@ pub mod meow;
 pub mod theme;
 pub mod views;
 
-use gpui::{div, px, App, Application, Bounds, WindowBounds, WindowOptions};
+use gpui::{div, px, App, Application, Bounds, ParentElement, Styled, WindowBounds, WindowOptions};
 
 /// The startup window size; FMeow's desktop default is 1200×800.
 const WINDOW_SIZE: gpui::Size<f32> = gpui::Size {

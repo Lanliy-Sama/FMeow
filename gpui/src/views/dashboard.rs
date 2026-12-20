@@ -199,7 +199,7 @@ fn card_span(
 }
 
 /// `_Dimmed`: a page-colored fill drawn over the cards, no extra layer.
-fn dim(dimmed: bool, child: impl IntoElement) -> Div {
+fn dim(dimmed: bool, child: impl IntoElement) -> gpui::Div {
     let alpha = if dimmed { DIM_ALPHA } else { 0.0 };
     div().child(child).when(alpha > 0.0, |this| {
         this.bg(gpui::black().opacity(alpha))
