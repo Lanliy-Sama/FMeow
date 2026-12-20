@@ -1,4 +1,4 @@
-<jury_angle>0.60</jury_angle>//! Profiles view — port of `lib/views/profiles/profiles.dart`: a grid of
+//! Profiles view — port of `lib/views/profiles/profiles.dart`: a grid of
 //! profile cards (`getProfilesColumns`, max 3, min item width 300) with the
 //! selected card highlighted, subtitle `used / total` for subscriptions and
 //! the type name otherwise.
