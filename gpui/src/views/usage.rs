@@ -1,4 +1,4 @@
-<jury_angle>0.60</jury_angle>//! Usage view — port of `lib/views/usage/usage.dart`: a day/week/month
+//! Usage view — port of `lib/views/usage/usage.dart`: a day/week/month
 //! segmented control, a bar summary over the ledger, and per-dimension
 //! rankings (app / domain / node) with the 4-tall proportional bars.
 //! Data source: meow's `GET /traffic/ledger` (62-day retention), standing
