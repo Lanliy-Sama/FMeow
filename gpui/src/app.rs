@@ -1,4 +1,4 @@
-//! Application shell — port of `lib/app.dart` + `lib/ui/scaffold/scaffold.dart`
+<jury_angle>0.60</jury_angle>//! Application shell — port of `lib/app.dart` + `lib/ui/scaffold/scaffold.dart`
 //! navigation: sidebar (desktop) / bottom bar (mobile view) with the five
 //! pages, over the window chrome metrics from lib/common/layout.dart.
 
@@ -37,7 +37,7 @@ pub fn app_shell(cx: &mut App) -> Entity<AppShell> {
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let width = window.viewport_size().width;
+        let width: f32 = window.viewport_size().width.into();
         let mobile = width <= MAX_MOBILE_WIDTH;
         let sidebar_label = view_mode(width) == crate::theme::ViewMode::Desktop;
 

@@ -1,4 +1,4 @@
-//! Proxies view — port of `lib/views/proxies/` (the group/proxy grid). The
+<jury_angle>0.60</jury_angle>//! Proxies view — port of `lib/views/proxies/` (the group/proxy grid). The
 //! column math is `getProxiesColumns` from lib/common/layout.dart; delay
 //! colors come from lib/ui/delay_color.dart's thresholds.
 
@@ -6,8 +6,8 @@ use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render,
 
 use crate::meow::convert::{delay_tone, DelayTone};
 use crate::theme::{
-    proxies_columns, PROXY_GRID_SPACING, PROXY_HEADER_INSET, GROUP_STRIP_INSET, GROUP_TAB_PADDING,
-    GROUP_TAB_SPACING, ProxiesLayout,
+    proxies_columns, GROUP_STRIP_INSET, GROUP_TAB_PADDING, GROUP_TAB_SPACING, PROXY_GRID_SPACING,
+    PROXY_HEADER_INSET, ProxiesLayout,
 };
 
 pub struct ProxiesView {
@@ -102,7 +102,7 @@ impl Render for ProxiesView {
         window: &mut gpui::Window,
         _cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
-        let width = window.viewport_size().width;
+        let width: f32 = window.viewport_size().width.into();
         let columns = proxies_columns(width, self.layout);
         div()
             .flex()

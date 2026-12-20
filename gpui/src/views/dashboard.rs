@@ -1,8 +1,8 @@
-//! Dashboard view — port of `lib/views/dashboard/dashboard.dart` (desktop
+<jury_angle>0.60</jury_angle>//! Dashboard view — port of `lib/views/dashboard/dashboard.dart` (desktop
 //! grid path). Geometry, dim behavior and the layout switch keep the
 //! Flutter source's exact constants; see `theme.rs` for the token values.
 
-use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Pixels, Render, Styled};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::theme::{
     self, card_spacing, density, view_mode, RowHeights, ViewMode, DIM_ALPHA, GRID_COLUMNS,
@@ -104,8 +104,8 @@ pub fn dashboard_view(cx: &mut App) -> Entity<DashboardView> {
 }
 
 pub struct DashboardViewProps {
-    pub width: Pixels,
-    pub height: Pixels,
+    pub width: f32,
+    pub height: f32,
     pub text_scale: f32,
 }
 
@@ -115,9 +115,10 @@ impl Render for DashboardView {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
-        let width = window.viewport_size().width;
-        let height = window.viewport_size().height;
-        let scale = 1.0f32.max(window.rem_size() / 16.0);
+        let width: f32 = window.viewport_size().width.into();
+        let height: f32 = window.viewport_size().height.into();
+        let rem: f32 = window.rem_size().into();
+        let scale = 1.0f32.max(rem / 16.0);
         let layout = DashboardLayout::of(width / scale, height / scale);
         let density = Density::of(width / scale, height / scale);
         let view_mode = match layout {
@@ -191,16 +192,16 @@ impl Render for DashboardView {
 
 fn card_span(
     columns: usize,
-    column: Pixels,
+    column: f32,
     gap: f32,
     child: impl IntoElement,
 ) -> gpui::Div {
-    let width = column * columns as f32 + px(gap * (columns - 1) as f32);
+    let width = px(column * columns as f32 + gap * (columns - 1) as f32);
     div().w(width).child(child)
 }
 
 /// `_Dimmed`: a page-colored fill drawn over the cards, no extra layer.
-fn dim(dimmed: bool, child: impl IntoElement) -> Div {
+fn dim(dimmed: bool, child: impl IntoElement) -> gpui::Div {
     let alpha = if dimmed { DIM_ALPHA } else { 0.0 };
     div().child(child).when(alpha > 0.0, |this| {
         this.bg(gpui::black().opacity(alpha))

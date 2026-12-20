@@ -1,4 +1,4 @@
-//! Usage view — port of `lib/views/usage/usage.dart`: a day/week/month
+<jury_angle>0.60</jury_angle>//! Usage view — port of `lib/views/usage/usage.dart`: a day/week/month
 //! segmented control, a bar summary over the ledger, and per-dimension
 //! rankings (app / domain / node) with the 4-tall proportional bars.
 //! Data source: meow's `GET /traffic/ledger` (62-day retention), standing
@@ -122,7 +122,7 @@ pub fn usage_view(cx: &mut App) -> Entity<UsageView> {
 }
 
 /// One ranking section — the `_Ranking` rows with proportional bars.
-fn ranking(rows: &[RankRow], title: &str) -> gpui::AnyElement {
+fn ranking(rows: &[RankRow], title: &'static str) -> gpui::AnyElement {
     if rows.is_empty() {
         return div().into_any_element();
     }
@@ -208,7 +208,7 @@ impl Render for UsageView {
         window: &mut gpui::Window,
         _cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
-        let width = window.viewport_size().width;
+        let width: f32 = window.viewport_size().width.into();
         let wide = width >= USAGE_TWO_COLUMN_WIDTH;
         let spacing = card_spacing(view_mode(width));
         let scope = div()

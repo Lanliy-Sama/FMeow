@@ -1,4 +1,4 @@
-//! Profiles view — port of `lib/views/profiles/profiles.dart`: a grid of
+<jury_angle>0.60</jury_angle>//! Profiles view — port of `lib/views/profiles/profiles.dart`: a grid of
 //! profile cards (`getProfilesColumns`, max 3, min item width 300) with the
 //! selected card highlighted, subtitle `used / total` for subscriptions and
 //! the type name otherwise.
@@ -68,7 +68,7 @@ impl Render for ProfilesView {
         window: &mut gpui::Window,
         _cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
-        let width = window.viewport_size().width;
+        let width: f32 = window.viewport_size().width.into();
         let spacing = card_spacing(view_mode(width));
         let columns = profiles_columns(width, spacing);
         div()

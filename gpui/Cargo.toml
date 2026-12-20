@@ -12,9 +12,6 @@ path = "src/main.rs"
 [dependencies]
 gpui = "0.2"
 anyhow = "1"
-# xattr 0.2.3 (via gpui → async_zip) uses libc::ENOATTR, which Linux libc
-# removed in 0.2.192 — hold the last version that still defines it.
-libc = "=0.2.191"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
@@ -22,6 +19,13 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"]
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 futures = "0.3"
 flume = "0.11"
+
+# gpui → async_zip 0.0.17 → xattr 0.2.3 reads `libc::ENOATTR`, which current
+# libc no longer defines on Linux (it was only ever an alias of ENODATA
+# there). A patched vendored copy spells the errno per target; see
+# vendor/xattr-0.2.3/src/sys/mod.rs.
+[patch.crates-io]
+xattr = { path = "vendor/xattr-0.2.3" }
 
 [profile.release]
 strip = "symbols"
