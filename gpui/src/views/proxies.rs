@@ -2,7 +2,7 @@
 //! column math is `getProxiesColumns` from lib/common/layout.dart; delay
 //! colors come from lib/ui/delay_color.dart's thresholds.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::meow::convert::{delay_tone, DelayTone};
 use crate::theme::{
@@ -61,8 +61,8 @@ pub fn delay_text(delay: Option<i32>) -> String {
     }
 }
 
-pub fn proxies_view(cx: &mut WindowContext) -> gpui::View<ProxiesView> {
-    cx.new_view(|_| ProxiesView {
+pub fn proxies_view(cx: &mut App) -> Entity<ProxiesView> {
+    cx.new(|_| ProxiesView {
         layout: ProxiesLayout::Standard,
         groups: Vec::new(),
         selected_group: 0,
@@ -97,8 +97,12 @@ pub fn member_cards(group: &crate::meow::models::Proxy) -> Vec<ProxyCard> {
 }
 
 impl Render for ProxiesView {
-    fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-        let width = cx.viewport_size().width;
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        let width = window.viewport_size().width;
         let columns = proxies_columns(width, self.layout);
         div()
             .flex()

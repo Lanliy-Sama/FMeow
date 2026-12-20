@@ -3,7 +3,7 @@
 //! chips tinted by `RecordTone`, capped by `maxLogsLength` with the paused
 //! cap doubling, matching the Flutter page's behavior.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::meow::models::LogFrame;
 use crate::theme::{LOG_CELL_INSET, LOG_COLUMN_WIDTHS, LOG_ROW_HEIGHT, LOG_TABLE_CORNER, MAX_LOGS};
@@ -46,8 +46,8 @@ pub struct LogsView {
     pub logs: Vec<LogFrame>,
 }
 
-pub fn logs_view(cx: &mut WindowContext) -> gpui::View<LogsView> {
-    cx.new_view(|_| LogsView {
+pub fn logs_view(cx: &mut App) -> Entity<LogsView> {
+    cx.new(|_| LogsView {
         status: "all",
         paused: false,
         logs: Vec::new(),
@@ -94,7 +94,7 @@ pub fn row_cells(frame: &LogFrame) -> Vec<String> {
 }
 
 impl Render for LogsView {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let (w_time, w_level, w_source) = LOG_COLUMN_WIDTHS;
         let widths = [w_time, w_level, w_source];
         div()

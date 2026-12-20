@@ -3,7 +3,7 @@
 //! selected card highlighted, subtitle `used / total` for subscriptions and
 //! the type name otherwise.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::theme::{card_spacing, profiles_columns, view_mode};
 
@@ -56,15 +56,19 @@ pub struct ProfilesView {
     pub profiles: Vec<ProfileItem>,
 }
 
-pub fn profiles_view(cx: &mut WindowContext) -> gpui::View<ProfilesView> {
-    cx.new_view(|_| ProfilesView {
+pub fn profiles_view(cx: &mut App) -> Entity<ProfilesView> {
+    cx.new(|_| ProfilesView {
         profiles: Vec::new(),
     })
 }
 
 impl Render for ProfilesView {
-    fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-        let width = cx.viewport_size().width;
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        let width = window.viewport_size().width;
         let spacing = card_spacing(view_mode(width));
         let columns = profiles_columns(width, spacing);
         div()

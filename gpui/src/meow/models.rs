@@ -141,7 +141,7 @@ pub struct Connection {
     pub metadata: ConnectionMetadata,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct ConnectionMetadata {
     #[serde(default)]
     #[serde(rename = "network")]

@@ -6,7 +6,9 @@
 
 use std::collections::HashMap;
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{
+    div, px, relative, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled,
+};
 
 use crate::meow::models::LedgerRow;
 use crate::theme::{
@@ -107,8 +109,8 @@ pub struct UsageView {
     pub selected: Option<usize>,
 }
 
-pub fn usage_view(cx: &mut WindowContext) -> gpui::View<UsageView> {
-    cx.new_view(|_| UsageView {
+pub fn usage_view(cx: &mut App) -> Entity<UsageView> {
+    cx.new(|_| UsageView {
         period: Period::Day,
         offset: 0,
         bars: Vec::new(),
@@ -145,7 +147,7 @@ fn ranking(rows: &[RankRow], title: &str) -> gpui::AnyElement {
                 .child(
                     div()
                         .h(px(crate::theme::USAGE_RANK_BAR_HEIGHT))
-                        .child(div().w_relative(fill)),
+                        .child(div().w(relative(fill))),
                 )
         }))
         .into_any_element()
@@ -201,8 +203,12 @@ fn bars(rows: &[LedgerRow], selected: Option<usize>, wide: bool) -> gpui::AnyEle
 }
 
 impl Render for UsageView {
-    fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-        let width = cx.viewport_size().width;
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        let width = window.viewport_size().width;
         let wide = width >= USAGE_TWO_COLUMN_WIDTH;
         let spacing = card_spacing(view_mode(width));
         let scope = div()

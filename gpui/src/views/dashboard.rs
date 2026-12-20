@@ -2,14 +2,11 @@
 //! grid path). Geometry, dim behavior and the layout switch keep the
 //! Flutter source's exact constants; see `theme.rs` for the token values.
 
-use gpui::{
-    div, px, Entity, IntoElement, ParentElement, Pixels, Render, Styled, View, ViewContext,
-    WindowContext,
-};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Pixels, Render, Styled};
 
 use crate::theme::{
-    self, card_spacing, density, view_mode, RowHeights, ViewMode, DIM_ALPHA, DIM_DURATION_MS,
-    GRID_COLUMNS, MAX_COLUMN_WIDTH,
+    self, card_spacing, density, view_mode, RowHeights, ViewMode, DIM_ALPHA, GRID_COLUMNS,
+    MAX_COLUMN_WIDTH,
 };
 
 /// `_Layout` in the Flutter source: a phone lists the cards, a mid-width
@@ -22,7 +19,7 @@ pub enum DashboardLayout {
 }
 
 impl DashboardLayout {
-    pub fn of(width: f32, height: f32) -> Self {
+    pub fn of(width: f32, _height: f32) -> Self {
         if width < density::MIN_DESKTOP_WIDTH {
             return Self::Phone;
         }
@@ -89,8 +86,8 @@ pub struct DashboardView {
 /// The desktop grid: four columns fill the window, the tables taking what
 /// the rows above leave; a window too short for the tables gets the summary
 /// cards instead, so no list scrolls inside a page that scrolls.
-pub fn dashboard_view(cx: &mut WindowContext) -> View<DashboardView> {
-    cx.new_view(|cx| {
+pub fn dashboard_view(cx: &mut App) -> Entity<DashboardView> {
+    cx.new(|cx| {
         let state = cx.new(|_| DashboardState {
             slots: vec![
                 DashboardWidget::MemoryInfo,
@@ -113,10 +110,14 @@ pub struct DashboardViewProps {
 }
 
 impl Render for DashboardView {
-    fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-        let width = cx.viewport_size().width;
-        let height = cx.viewport_size().height;
-        let scale = 1.0f32.max(cx.rem_size() / 16.0);
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        let width = window.viewport_size().width;
+        let height = window.viewport_size().height;
+        let scale = 1.0f32.max(window.rem_size() / 16.0);
         let layout = DashboardLayout::of(width / scale, height / scale);
         let density = Density::of(width / scale, height / scale);
         let view_mode = match layout {
@@ -199,7 +200,7 @@ fn card_span(
 }
 
 /// `_Dimmed`: a page-colored fill drawn over the cards, no extra layer.
-fn dim(dimmed: bool, child: impl IntoElement) -> gpui::Div {
+fn dim(dimmed: bool, child: impl IntoElement) -> Div {
     let alpha = if dimmed { DIM_ALPHA } else { 0.0 };
     div().child(child).when(alpha > 0.0, |this| {
         this.bg(gpui::black().opacity(alpha))

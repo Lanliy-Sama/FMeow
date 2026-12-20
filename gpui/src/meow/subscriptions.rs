@@ -4,12 +4,11 @@
 use anyhow::Result;
 
 use super::models::{ConnectionsFrame, LogFrame, TrafficFrame};
-use super::state::MeowState;
 use super::ws::StreamItem;
 
 /// Drain every open stream into the shared state. Each pump owns its
 /// receiver; a `Closed` item ends it, and the caller resubscribes.
-pub async fn pump_traffic(mut rx: flume::Receiver<StreamItem>, mut on_frame: impl FnMut(TrafficFrame)) {
+pub async fn pump_traffic(rx: flume::Receiver<StreamItem>, mut on_frame: impl FnMut(TrafficFrame)) {
     while let Ok(item) = rx.recv_async().await {
         match item {
             StreamItem::Message(value) => {
@@ -23,7 +22,7 @@ pub async fn pump_traffic(mut rx: flume::Receiver<StreamItem>, mut on_frame: imp
 }
 
 pub async fn pump_connections(
-    mut rx: flume::Receiver<StreamItem>,
+    rx: flume::Receiver<StreamItem>,
     mut on_frame: impl FnMut(ConnectionsFrame),
 ) {
     while let Ok(item) = rx.recv_async().await {
@@ -38,7 +37,7 @@ pub async fn pump_connections(
     }
 }
 
-pub async fn pump_logs(mut rx: flume::Receiver<StreamItem>, mut on_frame: impl FnMut(LogFrame)) {
+pub async fn pump_logs(rx: flume::Receiver<StreamItem>, mut on_frame: impl FnMut(LogFrame)) {
     while let Ok(item) = rx.recv_async().await {
         match item {
             StreamItem::Message(value) => {

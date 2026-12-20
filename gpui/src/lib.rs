@@ -5,7 +5,7 @@ pub mod meow;
 pub mod theme;
 pub mod views;
 
-use gpui::{div, px, App, Application, Bounds, ParentElement, Styled, WindowBounds, WindowOptions};
+use gpui::{px, App, Application, Bounds, WindowBounds, WindowOptions};
 
 /// The startup window size; FMeow's desktop default is 1200×800.
 const WINDOW_SIZE: gpui::Size<f32> = gpui::Size {
@@ -29,11 +29,8 @@ pub fn run() {
             titlebar: None,
             ..Default::default()
         };
-        cx.open_window(options, |_, cx| {
-            let shell = app::app_shell(cx);
-            div().size_full().child(shell)
-        })
-        .expect("failed to open the FMeow window");
+        cx.open_window(options, |_, cx| app::app_shell(cx))
+            .expect("failed to open the FMeow window");
         cx.activate(true);
     });
 }

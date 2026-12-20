@@ -2,7 +2,7 @@
 //! Column caps and the pause behavior keep the Flutter constants; data comes
 //! from `MeowState::connections` fed by `WS /connections`.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, WindowContext};
+use gpui::{div, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::meow::models::Connection;
 use crate::theme::MAX_REQUESTS;
@@ -45,8 +45,8 @@ pub struct ConnectionsView {
     pub rows: Vec<Connection>,
 }
 
-pub fn connections_view(cx: &mut WindowContext) -> gpui::View<ConnectionsView> {
-    cx.new_view(|_| ConnectionsView {
+pub fn connections_view(cx: &mut App) -> Entity<ConnectionsView> {
+    cx.new(|_| ConnectionsView {
         paused: false,
         rows: Vec::new(),
     })
@@ -65,7 +65,7 @@ impl ConnectionsView {
 }
 
 impl Render for ConnectionsView {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()

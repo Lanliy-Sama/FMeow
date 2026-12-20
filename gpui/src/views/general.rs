@@ -4,7 +4,7 @@
 //! land with it; the inbound/connection sections here write through
 //! `MeowApi::patch_config`.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 /// The kernel config values the page reads and patches. Mirrors the fields
 /// of `PATCH /configs` documented in meow-rs: mode, log level, ports,
@@ -36,8 +36,8 @@ pub struct GeneralView {
     pub last_patched: Option<&'static str>,
 }
 
-pub fn general_view(cx: &mut WindowContext) -> gpui::View<GeneralView> {
-    cx.new_view(|_| GeneralView {
+pub fn general_view(cx: &mut App) -> Entity<GeneralView> {
+    cx.new(|_| GeneralView {
         config: GeneralConfig::default(),
         last_patched: None,
     })
@@ -63,7 +63,7 @@ pub fn patch_of(field: &'static str, config: &GeneralConfig) -> serde_json::Valu
 }
 
 impl Render for GeneralView {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()

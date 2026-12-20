@@ -54,7 +54,7 @@ pub async fn launch(
     // of a half-started engine.
     let waited = Instant::now();
     loop {
-        if waited > READY_TIMEOUT {
+        if waited.elapsed() > READY_TIMEOUT {
             let mut process = kernel.process;
             let _ = process.kill();
             let _ = process.wait();

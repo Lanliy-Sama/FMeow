@@ -2,7 +2,7 @@
 //! navigation: sidebar (desktop) / bottom bar (mobile view) with the five
 //! pages, over the window chrome metrics from lib/common/layout.dart.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 use crate::theme::{view_mode, MAX_MOBILE_WIDTH};
 use crate::views::dashboard;
@@ -29,15 +29,15 @@ pub fn header_height(macos: bool) -> f32 {
     }
 }
 
-pub fn app_shell(cx: &mut WindowContext) -> gpui::View<AppShell> {
-    cx.new_view(|_| AppShell {
+pub fn app_shell(cx: &mut App) -> Entity<AppShell> {
+    cx.new(|_| AppShell {
         destination: NavDestination::Dashboard,
     })
 }
 
 impl Render for AppShell {
-    fn render(&mut self, cx: &mut ViewContext<Self>) -> impl IntoElement {
-        let width = cx.viewport_size().width;
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let width = window.viewport_size().width;
         let mobile = width <= MAX_MOBILE_WIDTH;
         let sidebar_label = view_mode(width) == crate::theme::ViewMode::Desktop;
 

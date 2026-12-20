@@ -3,7 +3,7 @@
 //! themselves are Flutter-heavy; this port renders the section skeleton with
 //! the real entry labels and the locale value row.
 
-use gpui::{div, px, IntoElement, ParentElement, Render, Styled, ViewContext, WindowContext};
+use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
 
 /// One `ListItem.open` entry: label + which sub page it opens.
 pub struct ToolEntry {
@@ -48,8 +48,8 @@ pub struct ToolsView {
     pub selected: Option<ToolDestination>,
 }
 
-pub fn tools_view(cx: &mut WindowContext) -> gpui::View<ToolsView> {
-    cx.new_view(|_| ToolsView {
+pub fn tools_view(cx: &mut App) -> Entity<ToolsView> {
+    cx.new(|_| ToolsView {
         developer_mode: false,
         locale: None,
         selected: None,
@@ -65,7 +65,7 @@ pub fn locale_label(locale: Option<&str>) -> String {
 }
 
 impl Render for ToolsView {
-    fn render(&mut self, _cx: &mut ViewContext<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
