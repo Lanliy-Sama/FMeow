@@ -60,7 +60,7 @@ pub async fn launch(
             let _ = process.wait();
             bail!("meow controller did not answer within 15s");
         }
-        if client.get::<serde_json::Value>("version").await.is_ok() {
+        if kernel.client.get::<serde_json::Value>("version").await.is_ok() {
             return Ok(kernel);
         }
         tokio::time::sleep(READY_POLL).await;
