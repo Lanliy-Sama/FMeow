@@ -54,9 +54,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          bin=target/release/fmeow-gpui
-          [[ "${{ matrix.platform }}" == 'windows' ]] && bin="$bin.exe"
-          cp "$bin" dist/
+          src=gpui/target/release/fmeow-gpui
+          [[ "${{ matrix.platform }}" == 'windows' ]] && src="$src.exe"
+          cp "$src" "dist/fmeow-gpui-${{ matrix.platform }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
