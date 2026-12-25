@@ -370,7 +370,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
         frame,
         vec![
             section("外观", &theme, vec![appearance, black]),
-            section("主题色", &theme, vec![swatches]),
+            section("主题色", &theme, vec![swatches.into_any_element()]),
         ],
     )
 }
