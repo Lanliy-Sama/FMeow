@@ -2,7 +2,7 @@
 //! time, level, source and content, 40 a row, newest last.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled};
+use gpui::{div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled};
 
 use crate::app::{AppShell, Frame};
 use crate::meow::snapshot::LogLine;

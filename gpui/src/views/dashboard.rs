@@ -104,7 +104,7 @@ fn inset(density: Density) -> Div {
 }
 
 /// `DashboardCardHeader` — an 18 glyph, a footnote title, then what trails.
-fn header(glyph: Glyph, title: &str, theme: &Theme, trailing: Vec<AnyElement>) -> Div {
+fn header(glyph: Glyph, title: &'static str, theme: &Theme, trailing: Vec<AnyElement>) -> Div {
     let color = theme.text_secondary();
     div()
         .flex()
@@ -211,6 +211,7 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
             .flex_grow()
             .flex_basis(px(basis))
             .child(child)
+            .into_any_element()
     };
     let row = |height: f32, cards: Vec<AnyElement>| {
         div()
@@ -533,7 +534,7 @@ impl Tone {
     }
 }
 
-fn cell(name: &str, value: String, theme: &Theme) -> Div {
+fn cell(name: &'static str, value: String, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
@@ -753,7 +754,6 @@ fn mode_bar(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> A
 /// `NetworkTakeoverTile` — the system proxy or TUN switch as its own card.
 fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
-    let d = theme.dashboard();
     let on = if system_proxy { shell.system_proxy } else { shell.snapshot.tun };
     let mobile = !density.is_desktop();
     let (icon_size, subtitle, lead, end) = match density {
@@ -821,7 +821,7 @@ fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mu
 }
 
 /// `DashboardSwitchRow` — an icon, a title, a subtitle and a switch.
-fn switch_row(glyph: Glyph, title: &str, subtitle: Option<String>, on: bool, theme: &Theme) -> Div {
+fn switch_row(glyph: Glyph, title: &'static str, subtitle: Option<String>, on: bool, theme: &Theme) -> Div {
     let secondary = theme.text_secondary();
     div()
         .flex()

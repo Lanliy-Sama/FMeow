@@ -3,7 +3,7 @@
 //! what the kernel says of itself.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{px, AnyElement, Context, Div, IntoElement, ParentElement, Styled};
+use gpui::{div, px, AnyElement, Context, Div, IntoElement, ParentElement, Styled};
 
 use crate::app::{AppShell, Frame};
 use crate::icons::{self, Glyph};

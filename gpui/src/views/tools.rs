@@ -315,7 +315,14 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
                 .cursor_pointer()
                 .border_2()
                 .border_color(if chosen { theme.text() } else { ink })
-                .child(div().flex_none().size(px(30.0)).rounded_full().bg(ink).child(if chosen { Some(icons::icon(icons::CHECK, 16.0, theme.card())) } else { None }))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(30.0))
+                        .rounded_full()
+                        .bg(ink)
+                        .when(chosen, |this| this.child(icons::icon(icons::CHECK, 16.0, theme.card()))),
+                )
                 .on_click(cx.listener(move |view, _event, _window, cx| {
                     view.seed = seed;
                     cx.notify();
