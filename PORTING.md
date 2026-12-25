@@ -33,10 +33,14 @@ gpui/                    # 新前端（当前实现）
 ```
 
 ## 当前状态（2026-12-26）
+- **构建全绿（Linux + Windows）**：`Nightly` prerelease 已由 Actions 自动发布
+  （tag 指向 `784b7f3e`），产物 `fmeow-gpui-linux` / `fmeow-gpui-windows`。
 - 一次原子提交 `1af455eb` 落库全部 18 个文件（blob SHA 逐一校验）+ 删除 5 个过渡模块；
-  `ecf76e2c` 起为编译修复轮次。
+  三轮编译修复 `ecf76e2c` → `9b77069d` → `784b7f3e`。
+- 发布 job 已容错：`if: !cancelled()` + 无产物时拒绝发空 Release；macOS runner 排队
+  被取消时不阻塞其余平台的发布（若 macOS 补跑成功则三平台齐全）。
 - 无本地工具链：编译全靠 GitHub Actions；修复走「读错误日志 → 归类 → 改源 → Git Data API
-  原子提交」的循环。
+  原子提交」的循环（首轮 194 错、二轮 48 错、三轮 1 错、四轮 0 错）。
 - 待办（按优先级）：
   - 添加/编辑订阅的文本输入对话框（GPUI 输入框）
   - 仪表盘编辑模式的拖拽与槽位表（`edit.dart` / `slot_sheet.dart`）
