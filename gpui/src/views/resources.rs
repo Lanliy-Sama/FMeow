@@ -12,9 +12,8 @@ use crate::meow::snapshot::Provider;
 use crate::theme::{self, AppTextStyle, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
-pub fn render(shell: &AppShell, frame: &Frame, _cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, _cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let (margin, _) = theme::list_insets(frame.width);
     let spacing = theme::card_spacing(frame.mode);

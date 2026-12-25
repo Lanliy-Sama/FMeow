@@ -4,7 +4,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    canvas, point, px, relative, AnyElement, App, Bounds, Context, Div, InteractiveElement, IntoElement, ParentElement,
+    div, canvas, point, px, relative, AnyElement, App, Bounds, Context, Div, InteractiveElement, IntoElement, ParentElement,
     PathBuilder, Pixels, StatefulInteractiveElement, Styled, Window,
 };
 
@@ -15,7 +15,6 @@ use crate::meow::snapshot::{Rank, Snapshot};
 use crate::theme::{self, AppTextStyle, DashboardColors, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 /// How many bars each period shows.
 fn count(period: UsagePeriod) -> usize {
@@ -70,7 +69,7 @@ fn label(period: UsagePeriod, name: &str) -> String {
     }
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let (margin, _) = theme::list_insets(frame.width);
     let period = shell.usage_period;
@@ -285,7 +284,7 @@ fn arc(window: &mut Window, cx: f32, cy: f32, radius: f32, thickness: f32, from:
 }
 
 /// `UsageBars` — a bar a sample, download under upload, clickable.
-fn trend_card(shell: &AppShell, bars: &[Rank], wide: bool, theme: &Theme, cx: &mut Cx) -> AnyElement {
+fn trend_card(shell: &AppShell, bars: &[Rank], wide: bool, theme: &Theme, cx: &mut Context<AppShell>) -> AnyElement {
     let d = theme.dashboard();
     let secondary = theme.text_secondary();
     let peak = bars.iter().map(Rank::total).fold(1u64, u64::max) as f32;

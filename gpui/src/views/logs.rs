@@ -9,7 +9,6 @@ use crate::meow::snapshot::LogLine;
 use crate::theme::{self, AppTextStyle, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 /// `LogLevel` in the filter's order; `all` shows every line.
 const LEVELS: [(&str, &str); 5] = [
@@ -36,7 +35,7 @@ fn level_color(level: &str, theme: &Theme) -> gpui::Hsla {
     }
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let (margin, _) = theme::list_insets(frame.width);
     let narrow = frame.width < 760.0;

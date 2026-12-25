@@ -4,7 +4,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
 };
 
 use crate::app::{AppShell, Frame};
@@ -14,12 +14,11 @@ use crate::meow::snapshot::{Command, Connection};
 use crate::theme::{self, AppTextStyle, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 const ROW_HEIGHT: f32 = 56.0;
 
 /// The bar's actions: how many are open, and close them all.
-pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     let theme = shell.theme;
     let count = shell.snapshot.connections.len();
     vec![
@@ -40,7 +39,7 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement>
     ]
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let (margin, _) = theme::list_insets(frame.width);
     let narrow = frame.width < 760.0;
@@ -127,7 +126,7 @@ fn head(theme: &Theme, narrow: bool) -> Div {
         .child(div().flex_none().w(px(close)))
 }
 
-fn row(connection: &Connection, index: usize, theme: &Theme, narrow: bool, cx: &mut Cx) -> AnyElement {
+fn row(connection: &Connection, index: usize, theme: &Theme, narrow: bool, cx: &mut Context<AppShell>) -> AnyElement {
     let secondary = theme.text_secondary();
     let (rule, chains, traffic_width, since, close) = widths(narrow);
     let network = connection.network.to_uppercase();

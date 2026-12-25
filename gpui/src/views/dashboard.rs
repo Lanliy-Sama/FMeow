@@ -7,7 +7,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    canvas, point, px, AnyElement, App, Bounds, Context, Div, Hsla, InteractiveElement,
+    div, canvas, point, px, AnyElement, App, Bounds, Context, Div, Hsla, InteractiveElement,
     IntoElement, ParentElement, PathBuilder, Pixels, StatefulInteractiveElement, Styled, Window,
 };
 
@@ -18,12 +18,11 @@ use crate::meow::snapshot::{Command, Snapshot};
 use crate::theme::{self, AppTextStyle, DashboardColors, Density, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 /// A slot card, laid out by the dashboard's density.
-type Build = fn(&AppShell, Density, &mut Cx) -> AnyElement;
+type Build = fn(&AppShell, Density, &mut Context<AppShell>) -> AnyElement;
 
 /// The bar's actions: the live status, and the edit toggle.
-pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     let theme = shell.theme;
     let color = theme.text_secondary();
     let hover = theme.sidebar_hover();
@@ -64,7 +63,7 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement>
     actions
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let density = Density::of(frame.width, frame.height);
     let content = match density {
         Density::Mobile => phone(shell, frame, cx),
@@ -188,7 +187,7 @@ fn mode_of(snap: &Snapshot) -> &'static str {
 
 // ---- the desktop grid and the two-column flow -----------------------------
 
-fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Cx) -> AnyElement {
+fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = frame.theme;
     let d = theme.dashboard();
     let heights = theme::RowHeights::of(density, 1.0);
@@ -349,7 +348,7 @@ fn dimmed(dimmed: bool, page: Hsla, child: impl IntoElement) -> AnyElement {
 
 // ---- the phone's list -----------------------------------------------------
 
-fn phone(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+fn phone(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let gap = theme::card_spacing(frame.mode);
     let side = theme::dashboard_mobile_side(frame.width);
     let mobile = Density::Mobile;
@@ -422,7 +421,7 @@ fn speed_pair_card(shell: &AppShell) -> AnyElement {
 // ---- the cards -----------------------------------------------------------
 
 /// `StatusCard` — the start button, the exit address and the run time.
-fn status_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
+fn status_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let d = theme.dashboard();
     let running = shell.snapshot.connected;
@@ -472,7 +471,7 @@ fn status_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
         .flex_row()
         .gap(px(cell_gap))
         .child(cell("运行时间", uptime_text(shell.connected_at, running), &theme))
-        .child(cell("出口归属", "—", &theme));
+        .child(cell("出口归属", "—".to_string(), &theme));
     let content = div()
         .flex_1()
         .min_w(px(0.0))
@@ -663,7 +662,7 @@ const MODES: [(&str, &str, Glyph); 3] = [
 ];
 
 /// One of the three connected buttons of the outbound mode bar.
-fn mode_button(density: Density, mobile_key: bool, index: usize, mode: &'static str, name: &'static str, glyph: Glyph, chosen: bool, theme: &Theme, cx: &mut Cx) -> AnyElement {
+fn mode_button(density: Density, mobile_key: bool, index: usize, mode: &'static str, name: &'static str, glyph: Glyph, chosen: bool, theme: &Theme, cx: &mut Context<AppShell>) -> AnyElement {
     let color = if chosen { theme.primary() } else { theme.text_secondary() };
     let thumb = theme.card();
     let shadow = ui::shadows(theme, ui::Shadow::Mark);
@@ -694,7 +693,7 @@ fn mode_button(density: Density, mobile_key: bool, index: usize, mode: &'static 
 }
 
 /// `OutboundModeBar` and `OutboundModeCard` — rule, global, direct.
-fn mode_bar(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
+fn mode_bar(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let d = theme.dashboard();
     let current = mode_of(&shell.snapshot);
@@ -752,7 +751,7 @@ fn mode_bar(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
 }
 
 /// `NetworkTakeoverTile` — the system proxy or TUN switch as its own card.
-fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mut Cx) -> AnyElement {
+fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let d = theme.dashboard();
     let on = if system_proxy { shell.system_proxy } else { shell.snapshot.tun };
@@ -803,7 +802,7 @@ fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mu
                 .flex_col()
                 .justify_center()
                 .child(ui::line(title, AppTextStyle::Subheadline, true, theme.text()))
-                .when(subtitle, |this| this.child(ui::line(value, AppTextStyle::Caption1, false, d.on_ok_fill))),
+                .when(subtitle, |this| this.child(ui::line(value, AppTextStyle::Caption1, false, theme.text_secondary()))),
         )
         .child(ui::switch(&theme, on));
     card(density, &theme)
@@ -860,7 +859,7 @@ fn switch_row(glyph: Glyph, title: &str, subtitle: Option<String>, on: bool, the
 }
 
 /// `IntranetIpCard` — the LAN address and the allow-LAN switch.
-fn intranet_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
+fn intranet_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let mobile = !density.is_desktop();
     let ip = shell.snapshot.local_ip.clone();
@@ -902,7 +901,7 @@ fn intranet_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement 
 }
 
 /// `ProfilesCard` — the profile in use.
-fn profiles_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
+fn profiles_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let mobile = !density.is_desktop();
     let compact = density.is_compact();
@@ -922,7 +921,7 @@ fn profiles_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement 
 }
 
 /// `ServiceStatusCard` — the kernel and what it is doing.
-fn service_card(shell: &AppShell, density: Density, _cx: &mut Cx) -> AnyElement {
+fn service_card(shell: &AppShell, density: Density, _cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let d = theme.dashboard();
     let snap = &shell.snapshot;
@@ -957,7 +956,7 @@ fn service_card(shell: &AppShell, density: Density, _cx: &mut Cx) -> AnyElement 
 }
 
 /// `MemoryInfo` — what the kernel holds.
-fn memory_card(shell: &AppShell, density: Density, _cx: &mut Cx) -> AnyElement {
+fn memory_card(shell: &AppShell, density: Density, _cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let rss = shell.snapshot.memory;
     let (value, unit) = if rss == 0 { ("—".to_string(), "") } else { traffic(rss as f64) };
@@ -1105,7 +1104,7 @@ fn connections_table(shell: &AppShell, density: Density) -> AnyElement {
 }
 
 /// `ProxyGroupsCard` — a tile per group: its mark, name and selection.
-fn groups_card(shell: &AppShell, density: Density, cx: &mut Cx) -> AnyElement {
+fn groups_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let d = theme.dashboard();
     let (tile_height, tile_gap) = if density.is_compact() { (52.0, 6.0) } else { (60.0, 8.0) };

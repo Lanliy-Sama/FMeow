@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    px, AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    div, px, AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Timer,
 };
 
@@ -16,10 +16,9 @@ use crate::meow::snapshot::{Command, Group};
 use crate::theme::{self, AppTextStyle, ProxiesLayout, SurfaceLevel, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 /// The bar's actions: test every group, and fold or unfold them all.
-pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     let theme = shell.theme;
     let color = theme.text_secondary();
     let hover = theme.sidebar_hover();
@@ -79,7 +78,7 @@ fn start_test(view: &mut AppShell, cx: &mut Context<AppShell>, group: &str) {
     .detach();
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let spacing = theme::card_spacing(frame.mode);
     let columns = theme::group_columns(frame.mode, frame.width, spacing);
     let (margin, _) = theme::list_insets(frame.width);
@@ -118,7 +117,7 @@ pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
 }
 
 /// `ProxyGroup` — the header over the members, when they are unfolded.
-fn section(shell: &AppShell, group: &Group, index: usize, lane: f32, serial: usize, cx: &mut Cx) -> AnyElement {
+fn section(shell: &AppShell, group: &Group, index: usize, lane: f32, serial: usize, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let secondary = theme.text_secondary();
     let folded = shell.expanded.contains(&group.name);
@@ -209,7 +208,7 @@ fn kind_label(kind: &str) -> &'static str {
 }
 
 /// The grid of cards — `getProxiesColumns` across the lane.
-fn members(shell: &AppShell, group: &Group, lane: f32, serial: usize, cx: &mut Cx) -> AnyElement {
+fn members(shell: &AppShell, group: &Group, lane: f32, serial: usize, cx: &mut Context<AppShell>) -> AnyElement {
     let spacing = theme::PROXY_GRID_SPACING;
     let columns = theme::proxies_columns(lane, ProxiesLayout::Standard);
     let width = ((lane - spacing * (columns - 1) as f32) / columns as f32).max(0.0);
@@ -226,7 +225,7 @@ fn members(shell: &AppShell, group: &Group, lane: f32, serial: usize, cx: &mut C
 }
 
 /// `ProxyCard` — 84 tall: the name and delay, then the kind and UDP tags.
-fn proxy_card(shell: &AppShell, group: &Group, name: &str, serial: usize, width: f32, cx: &mut Cx) -> AnyElement {
+fn proxy_card(shell: &AppShell, group: &Group, name: &str, serial: usize, width: f32, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let snap = &shell.snapshot;
     let node = snap.proxies.get(name);

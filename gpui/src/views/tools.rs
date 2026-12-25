@@ -3,7 +3,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
 };
 
 use crate::app::{AppShell, Frame, ToolsPage};
@@ -12,10 +12,9 @@ use crate::meow::snapshot::Command;
 use crate::theme::{self, AppTextStyle, SurfaceLevel, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 /// The bar's actions: back to the hub, when a page is open.
-pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     if shell.tools_page.is_none() {
         return Vec::new();
     }
@@ -35,7 +34,7 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement>
     .into_any_element()]
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     match shell.tools_page {
         None => hub(shell, frame, cx),
         Some(ToolsPage::General) => general(shell, frame, cx),
@@ -59,10 +58,11 @@ fn body(id: &'static str, shell: &AppShell, frame: &Frame, sections: Vec<AnyElem
             .pb(px(24.0))
             .children(sections),
     )
+    .into_any_element()
 }
 
 /// The hub (`_getSettingList` then `_getOtherList`).
-fn hub(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+fn hub(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let rows: Vec<AnyElement> = ToolsPage::ALL
         .iter()
@@ -138,7 +138,7 @@ fn switch_row(
     subtitle: String,
     on: bool,
     theme: &Theme,
-    cx: &mut Cx,
+    cx: &mut Context<AppShell>,
     action: impl Fn(&mut AppShell, &mut Context<AppShell>) + 'static,
 ) -> AnyElement {
     let secondary = theme.text_secondary();
@@ -208,7 +208,7 @@ fn on_text(on: bool) -> String {
 }
 
 /// 常规 — the kernel's switches, its outbound mode and its log level.
-fn general(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let snap = &shell.snapshot;
     let mode = match snap.mode.as_str() {
@@ -289,7 +289,7 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
 }
 
 /// 主题 — appearance, black, and the seed the palette grows from.
-fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let appearance = match shell.theme_dark {
         Some(false) => 1,
@@ -303,7 +303,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
             let seed = *seed;
             let row = if theme.dark() { 8 } else { 0 };
             let ink = theme::c(theme::SCHEMES[row + index][0]);
-            let chosen = *seed == shell.seed;
+            let chosen = seed == shell.seed;
             div()
                 .id(("theme-seed", index))
                 .flex()
@@ -317,7 +317,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
                 .border_color(if chosen { theme.text() } else { ink })
                 .child(div().flex_none().size(px(30.0)).rounded_full().bg(ink).child(if chosen { Some(icons::icon(icons::CHECK, 16.0, theme.card())) } else { None }))
                 .on_click(cx.listener(move |view, _event, _window, cx| {
-                    view.seed = *seed;
+                    view.seed = seed;
                     cx.notify();
                 }))
                 .into_any_element()

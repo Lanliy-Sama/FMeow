@@ -3,7 +3,7 @@
 //! name, URL, what it provides and when it was last updated.
 
 use gpui::{
-    px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
 };
 
 use crate::app::{AppShell, Frame};
@@ -12,10 +12,9 @@ use crate::meow::snapshot::{Command, Subscription};
 use crate::theme::{self, AppTextStyle, SurfaceLevel, Theme};
 use crate::ui;
 
-type Cx = Context<AppShell>;
 
 /// The bar's actions: refresh every subscription, and add one.
-pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     let theme = shell.theme;
     let color = theme.text_secondary();
     let hover = theme.sidebar_hover();
@@ -38,7 +37,7 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement>
     ]
 }
 
-pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = shell.theme;
     let spacing = theme::card_spacing(frame.mode);
     let columns = theme::profiles_columns(frame.width, spacing);
@@ -69,7 +68,7 @@ pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
 }
 
 /// `ProfileItem` — 128 tall: name and menu, URL, what it holds, when.
-fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mut Cx) -> AnyElement {
+fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mut Context<AppShell>) -> AnyElement {
     let secondary = theme.text_secondary();
     let hover = theme.ink_over(SurfaceLevel::Card.color(&theme.scheme));
     let name = profile.name.clone();

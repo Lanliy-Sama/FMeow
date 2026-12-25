@@ -16,8 +16,8 @@ use gpui::{
 };
 
 use crate::icons::{self, Glyph};
-use crate::meow::runtime::{self, Command, Handle};
-use crate::meow::snapshot::Snapshot;
+use crate::meow::runtime::{self, Handle};
+use crate::meow::snapshot::{Command, Snapshot};
 use crate::theme::{self, AppTextStyle, Theme, Typo, ViewMode};
 use crate::ui;
 use crate::views;
@@ -206,7 +206,9 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
                     Ok(snapshot) => {
                         let _ = this.update(cx, |view, cx| view.apply(snapshot, cx));
                     }
-                    Err(_) => Timer::after(Duration::from_secs(1)).await,
+                    Err(_) => {
+                        Timer::after(Duration::from_secs(1)).await;
+                    }
                 }
             }
         })
@@ -516,7 +518,7 @@ impl AppShell {
                                 label_color,
                             )))
                     });
-                div().flex().flex_none().items_center().h(px(stride)).px(px(side_inset)).child(item)
+                div().flex().flex_none().items_center().h(px(stride)).px(px(side_inset)).child(item).into_any_element()
             })
             .collect();
         let selected_index = MAIN_PAGES.iter().position(|page| *page == current).unwrap_or(0);

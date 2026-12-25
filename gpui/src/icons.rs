@@ -18,7 +18,7 @@ pub enum Role {
     Line,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Shape {
     /// `GlyphBox` — a rounded rectangle.
     RRect {
@@ -70,7 +70,7 @@ pub enum Shape {
     },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Part {
     pub shape: Shape,
     pub role: Role,
@@ -207,7 +207,7 @@ pub const STATUS: Glyph = &[body(rrect(3.0, 4.2, 21.0, 19.8, 4.5)), dpoly(STATUS
 
 pub const SPEED: Glyph = &[
     body(arc(12.0, 13.4, 8.8, PI, PI)),
-    dot(12.0, 13.4, 1.4),
+    detail(dot(12.0, 13.4, 1.4)),
     detail(seg(12.0, 13.4, 15.47, 9.26)),
 ];
 
@@ -290,9 +290,9 @@ pub const NODE_GROUP: Glyph = &[
     body(circle(12.0, 5.4, 2.3)),
     body(circle(4.8, 18.0, 2.3)),
     body(circle(19.2, 18.0, 2.3)),
-    link((12.0, 5.4), (4.8, 18.0), 2.3),
-    link((12.0, 5.4), (19.2, 18.0), 2.3),
-    link((4.8, 18.0), (19.2, 18.0), 2.3),
+    line(link((12.0, 5.4), (4.8, 18.0), 2.3)),
+    line(link((12.0, 5.4), (19.2, 18.0), 2.3)),
+    line(link((4.8, 18.0), (19.2, 18.0), 2.3)),
 ];
 pub const MEMORY: Glyph = &[
     body(rrect(3.5, 7.2, 20.5, 16.8, 2.5)),
@@ -528,7 +528,7 @@ fn trace(b: &mut PathBuilder, shape: Shape, grow: f32, caps: &mut Caps, cap: f32
             turn(b, rad, l + rad, t);
             b.close();
         }
-        Shape::Circle { x, y, radius, .. } => circle(b, x, y, radius * grow),
+        Shape::Circle { x, y, radius, .. } => trace_circle(b, x, y, radius * grow),
         Shape::Oval { l, t, r, b: bottom } => {
             let (cx, cy) = ((l + r) / 2.0, (t + bottom) / 2.0);
             let (rx, ry) = ((r - l) / 2.0, (bottom - t) / 2.0);
@@ -539,7 +539,7 @@ fn trace(b: &mut PathBuilder, shape: Shape, grow: f32, caps: &mut Caps, cap: f32
         }
         Shape::Arc { x, y, radius, start, sweep } => {
             if sweep.abs() >= 2.0 * PI {
-                circle(b, x, y, radius);
+                trace_circle(b, x, y, radius);
                 return;
             }
             let (sx, sy) = (x + radius * start.cos(), y + radius * start.sin());
@@ -622,7 +622,7 @@ fn turn(b: &mut PathBuilder, radius: f32, x: f32, y: f32) {
     }
 }
 
-fn circle(b: &mut PathBuilder, x: f32, y: f32, radius: f32) {
+fn trace_circle(b: &mut PathBuilder, x: f32, y: f32, radius: f32) {
     if radius <= 0.0 {
         return;
     }
@@ -670,7 +670,7 @@ fn caps_path(caps: &Caps, scale: f32, origin: Point<Pixels>) -> Option<gpui::Pat
     }
     let mut builder = PathBuilder::fill();
     for (x, y, radius) in caps {
-        circle(&mut builder, *x, *y, *radius);
+        trace_circle(&mut builder, *x, *y, *radius);
     }
     builder.scale(scale);
     builder.translate(origin);
