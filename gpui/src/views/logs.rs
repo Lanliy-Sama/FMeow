@@ -1,163 +1,207 @@
-//! Logs view — port of `lib/views/logs.dart`: a striped table on desktop
-//! (time / level / source / content) and stacked lines on mobile, level
-//! chips tinted by `RecordTone`, capped by `maxLogsLength` with the paused
-//! cap doubling, matching the Flutter page's behavior.
+//! Logs — port of `lib/views/logs.dart`: the level filter over a table of
+//! time, level, source and content, 40 a row, newest last.
 
-use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled};
 
-use crate::meow::models::LogFrame;
-use crate::theme::{LOG_CELL_INSET, LOG_COLUMN_WIDTHS, LOG_ROW_HEIGHT, LOG_TABLE_CORNER, MAX_LOGS};
+use crate::app::{AppShell, Frame};
+use crate::meow::snapshot::LogLine;
+use crate::theme::{self, AppTextStyle, Theme};
+use crate::ui;
 
-/// `_LogStatus` facets: all / error / warning / info / debug.
-pub const LOG_LEVELS: [&str; 5] = ["all", "error", "warning", "info", "debug"];
+type Cx = Context<AppShell>;
 
-/// `RecordTone` — level → chip tone; `silent` renders neutral like info.
-pub fn tone_of(level: &str) -> Tone {
+/// `LogLevel` in the filter's order; `all` shows every line.
+const LEVELS: [(&str, &str); 5] = [
+    ("all", "全部"),
+    ("debug", "调试"),
+    ("info", "信息"),
+    ("warning", "警告"),
+    ("error", "错误"),
+];
+
+fn selected(level: &str) -> usize {
+    LEVELS.iter().position(|(key, _)| *key == level).unwrap_or(0)
+}
+
+/// The level's ink (`_levelColor`).
+fn level_color(level: &str, theme: &Theme) -> gpui::Hsla {
+    let d = theme.dashboard();
     match level {
-        "warning" => Tone::Warning,
-        "error" => Tone::Error,
-        _ => Tone::Neutral,
+        "debug" => theme.text_secondary(),
+        "info" => theme.primary(),
+        "warning" => d.warn,
+        "error" => theme.error(),
+        _ => theme.text(),
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Tone {
-    Neutral,
-    Warning,
-    Error,
-}
-
-/// `_timeOf` — the Flutter page strips the date when the payload carries
-/// `… YYYY-MM-DD HH:MM:SS`; meow payloads are plain messages, so the time
-/// column shows the frame's own text when it looks like a timestamp.
-pub fn time_of(payload: &str) -> &str {
-    match payload.rfind(' ') {
-        Some(space) if payload.len() - space == 9 => &payload[space + 1..],
-        _ => payload,
-    }
-}
-
-pub struct LogsView {
-    /// Active facet from `LOG_LEVELS`; `all` holds every frame.
-    pub status: &'static str,
-    /// Frozen when the user scrolls up (auto-scroll-to-end off) or opens the
-    /// detail sheet; frames received while paused may fill twice the cap.
-    pub paused: bool,
-    pub logs: Vec<LogFrame>,
-}
-
-pub fn logs_view(cx: &mut App) -> Entity<LogsView> {
-    cx.new(|_| LogsView {
-        status: "all",
-        paused: false,
-        logs: Vec::new(),
-    })
-}
-
-impl LogsView {
-    /// One `WS /logs` frame. The paused cap doubles (`pausedMaxLogsLength`),
-    /// then a resume trims the head back to `maxLogsLength` — mirrored here
-    /// by capping on push and trimming on resume.
-    pub fn push(&mut self, frame: LogFrame) {
-        let cap = if self.paused { MAX_LOGS * 2 } else { MAX_LOGS };
-        if self.logs.len() == cap {
-            self.logs.remove(0);
-        }
-        self.logs.push(frame);
-    }
-
-    /// Resume with the retained head trimmed — `retainTrimmedHead`.
-    pub fn resume(&mut self) {
-        self.paused = false;
-        let excess = self.logs.len().saturating_sub(MAX_LOGS);
-        self.logs.drain(..excess);
-    }
-
-    /// The facet filter, `_LogStatus.holds`.
-    pub fn holds(&self, frame: &LogFrame) -> bool {
-        self.status == "all" || frame.level == self.status
-    }
-
-    fn visible(&self) -> impl Iterator<Item = &LogFrame> + '_ {
-        self.logs.iter().filter(|frame| self.holds(frame))
-    }
-}
-
-/// Desktop table row — the four cells in `LOG_COLUMN_WIDTHS` order.
-pub fn row_cells(frame: &LogFrame) -> Vec<String> {
-    vec![
-        time_of(&frame.payload).to_string(),
-        frame.level.clone(),
-        String::new(), // source: meow log frames carry no route payload
-        frame.payload.clone(),
-    ]
-}
-
-impl Render for LogsView {
-    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let (w_time, w_level, w_source) = LOG_COLUMN_WIDTHS;
-        let widths = [w_time, w_level, w_source];
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+    let theme = shell.theme;
+    let (margin, _) = theme::list_insets(frame.width);
+    let narrow = frame.width < 760.0;
+    let level = shell.log_filter;
+    let segments: Vec<ui::Segment> = LEVELS
+        .iter()
+        .map(|(_, label)| ui::Segment::new(*label, None))
+        .collect();
+    let shown: Vec<&LogLine> = shell
+        .snapshot
+        .logs
+        .iter()
+        .filter(|line| level == "all" || line.level.eq_ignore_ascii_case(level))
+        .collect();
+    let filter = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(12.0))
+        .pb(px(12.0))
+        .child(ui::segmented(
+            "logs-level",
+            &segments,
+            selected(level),
+            36.0,
+            &theme,
+            cx,
+            |view, index, cx| {
+                view.log_filter = LEVELS[index].0;
+                cx.notify();
+            },
+        ))
+        .child(ui::spacer())
+        .child(ui::chip(format!("{} 行", shown.len()), theme.block(), theme.text_secondary(), false, false));
+    let body: Div = if shown.is_empty() {
+        empty(&theme)
+    } else {
         div()
             .flex()
             .flex_col()
-            .size_full()
-            // Table header, `_LogTableHeader` — raised surface, corner 12.
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .rounded(px(LOG_TABLE_CORNER))
-                    .h(px(LOG_ROW_HEIGHT))
-                    .bg(gpui::black().opacity(0.04))
-                    .children(
-                        ["时间", "级别", "来源", "内容"]
-                            .iter()
-                            .enumerate()
-                            .map(|(index, label)| {
-                                let w = widths.get(index).copied();
-                                match w {
-                                    Some(w) => div()
-                                        .px(px(LOG_CELL_INSET))
-                                        .w(px(w))
-                                        .flex_none()
-                                        .child(*label),
-                                    None => div().px(px(LOG_CELL_INSET)).flex_1().child(*label),
-                                }
-                            }),
-                    ),
-            )
-            .children(self.visible().enumerate().map(|(row_index, frame)| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .h(px(LOG_ROW_HEIGHT))
-                    .when(row_index % 2 == 1, |row| {
-                        row.bg(gpui::black().opacity(0.03))
-                    })
-                    .children(row_cells(frame).into_iter().enumerate().map(|(index, cell)| {
-                        let w = widths.get(index).copied();
-                        match w {
-                            Some(w) => {
-                                div().px(px(LOG_CELL_INSET)).w(px(w)).flex_none().child(cell)
-                            }
-                            None => div().px(px(LOG_CELL_INSET)).flex_1().child(cell),
-                        }
-                    }))
-            }))
+            .w_full()
+            .rounded(px(theme::LOG_TABLE_CORNER))
+            .bg(theme.card())
+            .border_1()
+            .border_color(theme.outline_variant())
+            .overflow_hidden()
+            .child(head(&theme, narrow))
+            .children(shown.iter().map(|line| row(line, &theme, narrow)))
+    };
+    ui::scroll("logs-scroll", &shell.scroll)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .pl(px(margin))
+                .pr(px(margin))
+                .pt(px(12.0))
+                .pb(px(24.0))
+                .child(filter)
+                .child(body),
+        )
+        .into_any_element()
+}
+
+fn head(theme: &Theme, narrow: bool) -> Div {
+    let secondary = theme.text_secondary();
+    let (time, level, source) = theme::LOG_COLUMN_WIDTHS;
+    let label = |name: &str, width: f32| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(theme::LOG_ROW_HEIGHT))
+            .w(px(width))
+            .px(px(theme::LOG_CELL_INSET))
+            .child(ui::line(name.to_string(), AppTextStyle::Footnote, true, secondary))
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .h(px(theme::LOG_ROW_HEIGHT))
+        .w_full()
+        .bg(theme.block())
+        .border_b_1()
+        .border_color(theme.outline_variant())
+        .child(label("时间", time))
+        .child(label("级别", level))
+        .when(!narrow, |this| this.child(label("来源", source)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .h(px(theme::LOG_ROW_HEIGHT))
+                .px(px(theme::LOG_CELL_INSET))
+                .child(ui::line("内容".to_string(), AppTextStyle::Footnote, true, secondary)),
+        )
+}
+
+fn row(line: &LogLine, theme: &Theme, narrow: bool) -> AnyElement {
+    let secondary = theme.text_secondary();
+    let (time, level, source) = theme::LOG_COLUMN_WIDTHS;
+    let ink = level_color(&line.level, theme);
+    let payload = if line.payload.is_empty() { "—".to_string() } else { line.payload.clone() };
+    let source_text = if line.time.is_empty() { "—".to_string() } else { line.time.clone() };
+    let cell = |content: Div, width: f32| {
+        div().flex().flex_none().items_center().h(px(theme::LOG_ROW_HEIGHT)).w(px(width)).px(px(theme::LOG_CELL_INSET)).child(content)
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .h(px(theme::LOG_ROW_HEIGHT))
+        .w_full()
+        .border_t_1()
+        .border_color(theme.divider())
+        .child(cell(ui::line(clock(line), AppTextStyle::Caption1, false, secondary), time))
+        .child(cell(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(px(20.0))
+                .px(px(8.0))
+                .rounded(px(6.0))
+                .bg(ink.opacity(0.14))
+                .child(ui::text(line.level.to_uppercase(), AppTextStyle::Caption1, true, ink)),
+            level,
+        ))
+        .when(!narrow, |this| this.child(cell(ui::line(source_text, AppTextStyle::Caption1, false, secondary), source)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .h(px(theme::LOG_ROW_HEIGHT))
+                .px(px(theme::LOG_CELL_INSET))
+                .child(ui::line(payload, AppTextStyle::Subheadline, false, theme.text())),
+        )
+        .into_any_element()
+}
+
+/// The time of day out of the kernel's RFC 3339 stamp.
+fn clock(line: &LogLine) -> String {
+    let stamp = &line.time;
+    match stamp.find('T') {
+        Some(at) => stamp[at + 1..].chars().take(12).collect(),
+        None => stamp.chars().take(12).collect(),
     }
 }
 
-trait WhenExt {
-    fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self
-    where
-        Self: Sized,
-    {
-        if condition {
-            then(self)
-        } else {
-            self
-        }
-    }
+fn empty(theme: &Theme) -> Div {
+    let secondary = theme.text_secondary();
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(8.0))
+        .w_full()
+        .pt(px(64.0))
+        .child(crate::icons::icon(crate::icons::LOGS, 40.0, secondary))
+        .child(ui::text("暂无日志".to_string(), AppTextStyle::Headline, true, theme.text()))
+        .child(ui::text("内核输出会显示在这里".to_string(), AppTextStyle::Caption1, false, secondary))
 }
-
-impl<E> WhenExt for E {}

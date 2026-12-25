@@ -1,92 +1,150 @@
-//! Profiles view — port of `lib/views/profiles/profiles.dart`: a grid of
-//! profile cards (`getProfilesColumns`, max 3, min item width 300) with the
-//! selected card highlighted, subtitle `used / total` for subscriptions and
-//! the type name otherwise.
+//! Profiles — port of `lib/views/profiles/profiles.dart`: the cards of the
+//! subscriptions, one to three across (`getProfilesColumns`), each with its
+//! name, URL, what it provides and when it was last updated.
 
-use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
+use gpui::{
+    px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+};
 
-use crate::theme::{card_spacing, profiles_columns, view_mode};
+use crate::app::{AppShell, Frame};
+use crate::icons;
+use crate::meow::snapshot::{Command, Subscription};
+use crate::theme::{self, AppTextStyle, SurfaceLevel, Theme};
+use crate::ui;
 
-/// One profile as the page renders it. Meow keeps profiles as config files
-/// under the home dir, so identity is the file stem and `kind` maps
-/// FMeow's `ProfileType` (url / file / custom → local).
-pub struct ProfileItem {
-    pub id: String,
-    pub label: String,
-    pub kind: ProfileKind,
-    /// URL profiles only: `subscriptionInfo` usage in bytes.
-    pub used: Option<u64>,
-    pub total: Option<u64>,
-    pub last_update: Option<String>,
-    /// Active profile — the card shows the selection badge.
-    pub selected: bool,
+type Cx = Context<AppShell>;
+
+/// The bar's actions: refresh every subscription, and add one.
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+    let theme = shell.theme;
+    let color = theme.text_secondary();
+    let hover = theme.sidebar_hover();
+    vec![
+        ui::icon_button(
+            "profiles-refresh",
+            icons::REFRESH,
+            color,
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.send(Command::RefreshAll);
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button("profiles-add", icons::ADD, color, hover, theme::BUTTON_BAR, cx, |_, cx| cx.notify())
+            .into_any_element(),
+    ]
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum ProfileKind {
-    Url,
-    Local,
-    Custom,
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+    let theme = shell.theme;
+    let spacing = theme::card_spacing(frame.mode);
+    let columns = theme::profiles_columns(frame.width, spacing);
+    let (margin, _) = theme::list_insets(frame.width);
+    let width = ((frame.width - margin * 2.0 - spacing * (columns - 1) as f32) / columns as f32).max(0.0);
+    let profiles = &shell.snapshot.subscriptions;
+    let cards: Vec<AnyElement> = if profiles.is_empty() {
+        vec![empty(&theme)]
+    } else {
+        profiles.iter().enumerate().map(|(index, profile)| card(profile, index, width, &theme, cx)).collect()
+    };
+    ui::scroll("profiles-scroll", &shell.scroll)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_start()
+                .gap(px(spacing))
+                .w_full()
+                .pl(px(margin))
+                .pr(px(margin))
+                .pt(px(12.0))
+                .pb(px(24.0))
+                .children(cards),
+        )
+        .into_any_element()
 }
 
-impl ProfileKind {
-    /// `_subtitle`'s fallback text.
-    pub fn label(self) -> &'static str {
-        match self {
-            ProfileKind::Url => "远程",
-            ProfileKind::Local => "本地",
-            ProfileKind::Custom => "自定义",
-        }
-    }
+/// `ProfileItem` — 128 tall: name and menu, URL, what it holds, when.
+fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mut Cx) -> AnyElement {
+    let secondary = theme.text_secondary();
+    let hover = theme.ink_over(SurfaceLevel::Card.color(&theme.scheme));
+    let name = profile.name.clone();
+    let title = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .child(div().flex_1().min_w(px(0.0)).child(ui::line(name.clone(), AppTextStyle::Headline, true, theme.text())))
+        .child(ui::icon_button(
+            ("profile-refresh", index),
+            icons::REFRESH,
+            secondary,
+            theme.sidebar_hover(),
+            theme::BUTTON_COMPACT,
+            cx,
+            move |view, cx| {
+                view.send(Command::RefreshSubscription(name.clone()));
+                cx.notify();
+            },
+        ));
+    let counts = div()
+        .flex()
+        .flex_row()
+        .gap(px(6.0))
+        .child(tag(format!("{} 节点", profile.proxies), theme))
+        .child(tag(format!("{} 策略组", profile.groups), theme))
+        .child(tag(format!("{} 规则", profile.rules), theme));
+    let updated = if profile.updated.is_empty() { "从未".to_string() } else { profile.updated.clone() };
+    div()
+        .flex_none()
+        .w(px(width))
+        .h(px(128.0))
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .p(px(16.0))
+        .rounded(px(theme::corner::MD))
+        .bg(theme.card())
+        .border_1()
+        .border_color(theme.outline_variant())
+        .hover(move |style| style.bg(hover))
+        .child(title)
+        .child(ui::line(profile.url.clone(), AppTextStyle::Caption1, false, secondary))
+        .child(counts)
+        .child(ui::spacer())
+        .child(ui::line(format!("更新于 {updated}"), AppTextStyle::Caption1, false, secondary))
+        .into_any_element()
 }
 
-/// `_subtitle`: `used / total` when a subscription reports usage.
-pub fn subtitle(profile: &ProfileItem) -> String {
-    match (profile.used, profile.total) {
-        (Some(used), Some(total)) => {
-            let (used_value, used_unit) = crate::meow::convert::traffic(used as f64);
-            let (total_value, total_unit) = crate::meow::convert::traffic(total as f64);
-            format!("{used_value} {used_unit} / {total_value} {total_unit}")
-        }
-        _ => profile.kind.label().to_string(),
-    }
+/// A small pill of a count.
+fn tag(label: String, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(20.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .bg(theme.block())
+        .child(ui::text(label, AppTextStyle::Caption1, false, theme.text_secondary()))
 }
 
-pub struct ProfilesView {
-    pub profiles: Vec<ProfileItem>,
-}
-
-pub fn profiles_view(cx: &mut App) -> Entity<ProfilesView> {
-    cx.new(|_| ProfilesView {
-        profiles: Vec::new(),
-    })
-}
-
-impl Render for ProfilesView {
-    fn render(
-        &mut self,
-        window: &mut gpui::Window,
-        _cx: &mut gpui::Context<Self>,
-    ) -> impl IntoElement {
-        let width: f32 = window.viewport_size().width.into();
-        let spacing = card_spacing(view_mode(width));
-        let columns = profiles_columns(width, spacing);
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(spacing))
-            .children(self.profiles.iter().map(|profile| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .w(px((width - spacing * (columns as f32 - 1.0)) / columns as f32))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(div().child(profile.label.clone()))
-                            .child(div().child(subtitle(profile))),
-                    )
-            }))
-    }
+/// What shows with no profile yet.
+fn empty(theme: &Theme) -> AnyElement {
+    let secondary = theme.text_secondary();
+    div()
+        .flex()
+        .w_full()
+        .flex_col()
+        .items_center()
+        .gap(px(8.0))
+        .pt(px(64.0))
+        .child(icons::icon(icons::PROFILES, 40.0, secondary))
+        .child(ui::text("暂无配置".to_string(), AppTextStyle::Headline, true, theme.text()))
+        .child(ui::text("在配置目录添加订阅后显示".to_string(), AppTextStyle::Caption1, false, secondary))
+        .into_any_element()
 }

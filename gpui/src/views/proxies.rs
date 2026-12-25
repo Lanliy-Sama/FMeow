@@ -1,169 +1,324 @@
-//! Proxies view — port of `lib/views/proxies/` (the group/proxy grid). The
-//! column math is `getProxiesColumns` from lib/common/layout.dart; delay
-//! colors come from lib/ui/delay_color.dart's thresholds.
+//! Proxies — port of `lib/views/proxies/*`: the groups in one to three
+//! lanes, each with its 61 tall header (name, kind, test, fold) and the
+//! grid of proxy cards with their delay pills.
 
-use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
+use std::time::Duration;
 
-use crate::meow::convert::{delay_tone, DelayTone};
-use crate::theme::{
-    proxies_columns, GROUP_STRIP_INSET, GROUP_TAB_PADDING, GROUP_TAB_SPACING, PROXY_GRID_SPACING,
-    PROXY_HEADER_INSET, ProxiesLayout,
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    px, AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, Timer,
 };
 
-pub struct ProxiesView {
-    pub layout: ProxiesLayout,
-    /// Group chip strip, `GroupTabs`: one selected group; its chips scroll
-    /// with 16 inset / 8 spacing / 16 padding from `group_tabs.dart`.
-    pub groups: Vec<GroupTab>,
-    pub selected_group: usize,
-    /// The selected group's member cards, from `member_cards`.
-    pub members: Vec<ProxyCard>,
-    /// `delayTestGuardDuration`: a group tested within the guard window
-    /// re-uses its readings instead of re-probing.
-    pub last_group_test: std::collections::HashMap<String, std::time::Instant>,
+use crate::app::{AppShell, Frame};
+use crate::icons;
+use crate::meow::snapshot::{Command, Group};
+use crate::theme::{self, AppTextStyle, ProxiesLayout, SurfaceLevel, Theme};
+use crate::ui;
+
+type Cx = Context<AppShell>;
+
+/// The bar's actions: test every group, and fold or unfold them all.
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Cx) -> Vec<AnyElement> {
+    let theme = shell.theme;
+    let color = theme.text_secondary();
+    let hover = theme.sidebar_hover();
+    let testing = !shell.testing.is_empty();
+    vec![
+        ui::icon_button(
+            "proxies-fold",
+            icons::LAYERS,
+            color,
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                let folded = view.snapshot.groups.iter().any(|group| view.expanded.contains(&group.name));
+                view.expanded.clear();
+                if !folded {
+                    for group in &view.snapshot.groups {
+                        view.expanded.insert(group.name.clone());
+                    }
+                }
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button(
+            "proxies-test",
+            icons::BOLT,
+            if testing { theme.primary() } else { color },
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                let names: Vec<String> = view.snapshot.groups.iter().map(|group| group.name.clone()).collect();
+                for name in &names {
+                    start_test(view, cx, name);
+                }
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+    ]
 }
 
-/// Whether `group_delay` may re-probe now — the 30 s guard from
-/// `constant.dart`.
-pub fn group_test_allowed(last: Option<std::time::Instant>) -> bool {
-    match last {
-        None => true,
-        Some(at) => at.elapsed() > std::time::Duration::from_secs(
-            crate::theme::DELAY_TEST_GUARD_SECS,
-        ),
-    }
-}
-
-/// One chip of the strip.
-pub struct GroupTab {
-    pub name: String,
-}
-
-/// `delayColor` thresholds rendered as the app's semantic colors. The exact
-/// RGB values resolve through the Material scheme at theme-build time; the
-/// tone mapping is fixed here.
-pub fn delay_label(delay: i32) -> &'static str {
-    match delay_tone(Some(delay)) {
-        Some(DelayTone::Error) => "error",
-        Some(DelayTone::Success) => "success",
-        Some(DelayTone::Warning) => "warning",
-        None => "none",
-    }
-}
-
-/// Format a delay reading the proxies page shows: `123 ms` or `---` when
-/// timed out (negative), nothing when never tested.
-pub fn delay_text(delay: Option<i32>) -> String {
-    match delay {
-        None => String::new(),
-        Some(d) if d < 0 => "---".to_string(),
-        Some(d) => format!("{d} ms"),
-    }
-}
-
-pub fn proxies_view(cx: &mut App) -> Entity<ProxiesView> {
-    cx.new(|_| ProxiesView {
-        layout: ProxiesLayout::Standard,
-        groups: Vec::new(),
-        selected_group: 0,
-        members: Vec::new(),
-        last_group_test: std::collections::HashMap::new(),
+/// `delayTestingGroupsProvider` — mark the group, and clear it once its
+/// delay tests have had time to time out.
+fn start_test(view: &mut AppShell, cx: &mut Context<AppShell>, group: &str) {
+    view.send(Command::TestGroup { group: group.to_string() });
+    view.testing.insert(group.to_string());
+    let group = group.to_string();
+    cx.spawn(async move |this, cx| {
+        Timer::after(Duration::from_secs(10)).await;
+        let _ = this.update(cx, |view, cx| {
+            view.testing.remove(&group);
+            cx.notify();
+        });
     })
+    .detach();
 }
 
-/// One proxy card in the grid: name plus its delay reading, the pair
-/// `card.dart` paints.
-pub struct ProxyCard {
-    pub name: String,
-    pub delay: Option<i32>,
-}
-
-/// The members of the selected group, or the group itself when it is a
-/// single proxy.
-pub fn member_cards(group: &crate::meow::models::Proxy) -> Vec<ProxyCard> {
-    match group.all.as_ref() {
-        Some(members) => members
-            .iter()
-            .map(|name| ProxyCard {
-                name: name.clone(),
-                delay: None,
-            })
-            .collect(),
-        None => vec![ProxyCard {
-            name: group.name.clone(),
-            delay: group.last_delay(),
-        }],
+pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Cx) -> AnyElement {
+    let spacing = theme::card_spacing(frame.mode);
+    let columns = theme::group_columns(frame.mode, frame.width, spacing);
+    let (margin, _) = theme::list_insets(frame.width);
+    let lane = ((frame.width - margin * 2.0 - spacing * (columns - 1) as f32) / columns as f32).max(0.0);
+    let groups: Vec<&Group> = shell
+        .snapshot
+        .groups
+        .iter()
+        .filter(|group| !group.hidden && !group.all.is_empty())
+        .collect();
+    let mut lanes: Vec<Vec<AnyElement>> = (0..columns).map(|_| Vec::new()).collect();
+    let mut serial = 0usize;
+    for (index, group) in groups.iter().enumerate() {
+        lanes[index % columns].push(section(shell, group, index, lane, serial, cx));
+        serial += group.all.len();
     }
+    ui::scroll("proxies-scroll", &shell.scroll)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(spacing))
+                .w_full()
+                .pl(px(margin))
+                .pr(px(margin))
+                .pt(px(12.0))
+                .pb(px(24.0))
+                .children(
+                    lanes
+                        .into_iter()
+                        .map(|lane| div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(theme::LIST_SECTION_GAP)).children(lane)),
+                ),
+        )
+        .into_any_element()
 }
 
-impl Render for ProxiesView {
-    fn render(
-        &mut self,
-        window: &mut gpui::Window,
-        _cx: &mut gpui::Context<Self>,
-    ) -> impl IntoElement {
-        let width: f32 = window.viewport_size().width.into();
-        let columns = proxies_columns(width, self.layout);
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            // Group chip strip (`GroupTabs`).
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(GROUP_STRIP_INSET))
-                    .gap(px(GROUP_TAB_SPACING))
-                    .children(self.groups.iter().enumerate().map(|(index, group)| {
-                        div()
-                            .px(px(GROUP_TAB_PADDING))
-                            .child(group.name.clone())
-                            .when(index == self.selected_group, |chip| {
-                                chip.border_b_2().border_color(crate::theme::primary_color())
-                            })
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .px(px(PROXY_HEADER_INSET))
-                    .gap(px(PROXY_GRID_SPACING))
-                    .children(self.members.iter().map(|card| {
-                        div()
-                            .w(px(
-                                (width - PROXY_GRID_SPACING * (columns as f32 - 1.0))
-                                    / columns as f32,
-                            ))
-                            .rounded(px(crate::theme::corner::BLOCK))
-                            .bg(gpui::black().opacity(0.04))
-                            .px(px(12.0))
-                            .py(px(10.0))
-                            .flex()
-                            .flex_col()
-                            .child(div().child(card.name.clone()))
-                            .child(
-                                div()
-                                    .text_color(gpui::black().opacity(0.5))
-                                    .child(delay_text(card.delay)),
-                            )
-                    })),
-            )
-    }
-}
-
-trait WhenExt {
-    fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self
-    where
-        Self: Sized,
-    {
-        if condition {
-            then(self)
+/// `ProxyGroup` — the header over the members, when they are unfolded.
+fn section(shell: &AppShell, group: &Group, index: usize, lane: f32, serial: usize, cx: &mut Cx) -> AnyElement {
+    let theme = shell.theme;
+    let secondary = theme.text_secondary();
+    let folded = shell.expanded.contains(&group.name);
+    let kind = kind_label(&group.kind);
+    let mut header = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .h(px(theme::LIST_HEADER_HEIGHT))
+        .w_full()
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(ui::line(group.name.clone(), AppTextStyle::Headline, true, theme.text()))
+                .child(ui::line(format!("{kind} · {} 个节点", group.all.len()), AppTextStyle::Caption1, false, secondary)),
+        )
+        .child(group_now(group, &theme));
+    if group.selectable() {
+        let testing = shell.testing.contains(&group.name);
+        let (fill, foreground) = if testing {
+            (theme.primary_container(), theme.on_primary_container())
         } else {
-            self
-        }
+            (theme.block(), theme.text())
+        };
+        let name = group.name.clone();
+        header = header.child(ui::button(
+            ("group-test", index),
+            if testing { "测试中".to_string() } else { "测试".to_string() },
+            Some(icons::BOLT),
+            fill,
+            foreground,
+            theme.ink_over(SurfaceLevel::Block.color(&theme.scheme)),
+            theme::BUTTON_SECTION,
+            cx,
+            move |view, cx| start_test(view, cx, &name),
+        ));
+    }
+    let name = group.name.clone();
+    header = header.child(ui::icon_button(
+        ("group-fold", index),
+        if folded { icons::CHEVRON_DOWN } else { icons::CHEVRON_UP },
+        secondary,
+        theme.sidebar_hover(),
+        theme::BUTTON_SECTION,
+        cx,
+        move |view, cx| {
+            if !view.expanded.remove(&name) {
+                view.expanded.insert(name.clone());
+            }
+            cx.notify();
+        },
+    ));
+    let mut stack = div().flex().flex_col().w_full().child(header);
+    if !folded {
+        stack = stack.child(members(shell, group, lane, serial, cx));
+    }
+    stack.into_any_element()
+}
+
+/// The group's current pick, as a pill after its name.
+fn group_now(group: &Group, theme: &Theme) -> Div {
+    let now = group.now.clone().unwrap_or_else(|| "—".to_string());
+    let color = theme.text_secondary();
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(24.0))
+        .px(px(10.0))
+        .rounded_full()
+        .bg(theme.block())
+        .child(ui::line(now, AppTextStyle::Caption1, true, color))
+}
+
+fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "Selector" => "手动选择",
+        "URLTest" => "自动测速",
+        "Fallback" => "故障转移",
+        "LoadBalance" => "负载均衡",
+        "Relay" => "链式代理",
+        _ => "策略组",
     }
 }
 
-impl<E> WhenExt for E {}
+/// The grid of cards — `getProxiesColumns` across the lane.
+fn members(shell: &AppShell, group: &Group, lane: f32, serial: usize, cx: &mut Cx) -> AnyElement {
+    let spacing = theme::PROXY_GRID_SPACING;
+    let columns = theme::proxies_columns(lane, ProxiesLayout::Standard);
+    let width = ((lane - spacing * (columns - 1) as f32) / columns as f32).max(0.0);
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap(px(spacing))
+        .w_full()
+        .children(group.all.iter().enumerate().map(|(offset, name)| {
+            proxy_card(shell, group, name, serial + offset, width, cx)
+        }))
+        .into_any_element()
+}
+
+/// `ProxyCard` — 84 tall: the name and delay, then the kind and UDP tags.
+fn proxy_card(shell: &AppShell, group: &Group, name: &str, serial: usize, width: f32, cx: &mut Cx) -> AnyElement {
+    let theme = shell.theme;
+    let snap = &shell.snapshot;
+    let node = snap.proxies.get(name);
+    let selected = group.now.as_deref() == Some(name);
+    let fill = if selected { theme::ca(theme.scheme.primary, 0.08) } else { theme.card() };
+    let border = if selected { theme.primary() } else { theme.outline_variant() };
+    let hover = theme.ink_over(SurfaceLevel::Card.color(&theme.scheme));
+    let (kind, udp) = match node {
+        Some(node) => (node.kind.clone(), node.udp),
+        None => (String::from("—"), false),
+    };
+    let top = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .child(div().flex_1().min_w(px(0.0)).child(ui::line(name.to_string(), AppTextStyle::Subheadline, true, theme.text())))
+        .child(delay_pill(snap.delay_of(name), &theme));
+    let bottom = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .child(tag(&kind, &theme))
+        .when(udp, |this| this.child(tag("UDP", &theme)));
+    let picked = name.to_string();
+    let group_name = group.name.clone();
+    div()
+        .id(("proxy", serial))
+        .flex_none()
+        .w(px(width))
+        .h(px(84.0))
+        .flex()
+        .flex_col()
+        .justify_between()
+        .pl(px(12.0))
+        .pr(px(12.0))
+        .pt(px(10.0))
+        .pb(px(10.0))
+        .rounded(px(theme::corner::MD))
+        .bg(fill)
+        .border_1()
+        .border_color(border)
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .on_click(cx.listener(move |view, _event, _window, cx| {
+            view.send(Command::SelectProxy { group: group_name.clone(), name: picked.clone() });
+            cx.notify();
+        }))
+        .child(top)
+        .child(bottom)
+        .into_any_element()
+}
+
+/// A small pill of a node's kind or capability.
+fn tag(label: &str, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(20.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .bg(theme.block())
+        .child(ui::text(label.to_string(), AppTextStyle::Caption1, false, theme.text_secondary()))
+}
+
+/// `DelayNum` — the latency in its tone: quick, fair, slow or timed out.
+fn delay_pill(delay: Option<i32>, theme: &Theme) -> Div {
+    let d = theme.dashboard();
+    let (label, ink): (String, Hsla) = match delay {
+        Some(value) if value >= 0 => {
+            let tone = if value <= 200 {
+                d.ok
+            } else if value <= 500 {
+                d.warn
+            } else {
+                theme.error()
+            };
+            (format!("{value} ms"), tone)
+        }
+        _ => ("超时".to_string(), theme.text_secondary()),
+    };
+    let tinted = matches!(delay, Some(value) if value >= 0);
+    let background = if tinted { ink.opacity(0.14) } else { d.tone };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(22.0))
+        .px(px(8.0))
+        .rounded(px(8.0))
+        .bg(background)
+        .child(ui::text(label, AppTextStyle::Caption1, true, ink))
+}

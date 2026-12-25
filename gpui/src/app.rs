@@ -1,85 +1,635 @@
-//! Application shell — port of `lib/app.dart` + `lib/ui/scaffold/scaffold.dart`
-//! navigation: sidebar (desktop) / bottom bar (mobile view) with the five
-//! pages, over the window chrome metrics from lib/common/layout.dart.
+//! Application shell — port of `lib/pages/home.dart` over prism_ui's
+//! `NavigationSidebar` and `NavigationBar`, with the window chrome metrics
+//! of `lib/common/layout.dart`: a 32 tall drag strip with 46 wide caption
+//! buttons (traffic lights on macOS), a 48/220 sidebar that only widens in
+//! the desktop range, and the docked bar a phone's tabs stand on.
 
-use gpui::{div, px, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled};
+use std::collections::HashSet;
+use std::time::Duration;
 
-use crate::theme::{view_mode, MAX_MOBILE_WIDTH};
-use crate::views::dashboard;
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    div, point, px, size, AnyElement, App, Application, AppContext, Bounds, Context,
+    InteractiveElement, IntoElement, ParentElement, ScrollHandle, StatefulInteractiveElement,
+    Styled, Task, Timer, TitlebarOptions, Window, WindowAppearance, WindowBounds,
+    WindowControlArea, WindowDecorations, WindowOptions,
+};
 
-pub enum NavDestination {
+use crate::icons::{self, Glyph};
+use crate::meow::runtime::{self, Command, Handle};
+use crate::meow::snapshot::Snapshot;
+use crate::theme::{self, AppTextStyle, Theme, Typo, ViewMode};
+use crate::ui;
+use crate::views;
+
+/// A page of the navigation (`PageLabel`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
     Dashboard,
     Proxies,
-    Requests,
     Profiles,
+    Requests,
+    Usage,
     Tools,
+    Resources,
+    Logs,
 }
 
-pub struct AppShell {
-    pub destination: NavDestination,
-}
+/// The desktop sidebar, in the order of `Navigation.getItems` for a desktop
+/// with traffic statistics on and the log page closed.
+pub const MAIN_PAGES: [Page; 6] = [
+    Page::Dashboard,
+    Page::Proxies,
+    Page::Profiles,
+    Page::Requests,
+    Page::Usage,
+    Page::Tools,
+];
 
-/// Window header height: Windows draws 32, macOS 28 (traffic lights live in
-/// a hidden 32 bar and this app keeps its own header instead).
-pub fn header_height(macos: bool) -> f32 {
-    if macos {
-        crate::theme::MACOS_HEADER_HEIGHT
-    } else {
-        crate::theme::WINDOW_HEADER_HEIGHT
+/// The pages that live in Tools' first section (`moreToolsSelectorState`).
+pub const MORE_PAGES: [Page; 2] = [Page::Resources, Page::Logs];
+
+/// The phone's bar — `NavigationItemMode.mobile`.
+pub const MOBILE_PAGES: [Page; 4] = [Page::Dashboard, Page::Proxies, Page::Profiles, Page::Tools];
+
+impl Page {
+    pub fn glyph(self) -> Glyph {
+        match self {
+            Page::Dashboard => icons::DASHBOARD,
+            Page::Proxies => icons::PROXIES,
+            Page::Profiles => icons::PROFILES,
+            Page::Requests => icons::REQUESTS,
+            Page::Usage => icons::DATA_USAGE,
+            Page::Tools => icons::TOOLS,
+            Page::Resources => icons::RESOURCES,
+            Page::Logs => icons::LOGS,
+        }
     }
-}
 
-pub fn app_shell(cx: &mut App) -> Entity<AppShell> {
-    cx.new(|_| AppShell {
-        destination: NavDestination::Dashboard,
-    })
-}
-
-impl Render for AppShell {
-    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let width: f32 = window.viewport_size().width.into();
-        let mobile = width <= MAX_MOBILE_WIDTH;
-        let sidebar_label = view_mode(width) == crate::theme::ViewMode::Desktop;
-
-        let page: gpui::AnyElement = match self.destination {
-            NavDestination::Dashboard => dashboard::dashboard_view(cx).into_any_element(),
-            NavDestination::Proxies => crate::views::proxies::proxies_view(cx).into_any_element(),
-            NavDestination::Requests => {
-                crate::views::connections::connections_view(cx).into_any_element()
-            }
-            NavDestination::Profiles => crate::views::profiles::profiles_view(cx).into_any_element(),
-            NavDestination::Tools => crate::views::tools::tools_view(cx).into_any_element(),
-        };
-
-        div()
-            .flex()
-            .flex_row()
-            .size_full()
-            .when(!mobile, |this| {
-                this.child(
-                    div()
-                        .w(px(if sidebar_label { 260.0 } else { 72.0 }))
-                        .flex()
-                        .flex_col()
-                        .p(px(8.0))
-                        .child("sidebar"),
-                )
-            })
-            .child(div().flex_1().child(page))
-    }
-}
-
-trait WhenExt {
-    fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self
-    where
-        Self: Sized,
-    {
-        if condition {
-            then(self)
-        } else {
-            self
+    /// `PageLabel` as l10n_zh names it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::Dashboard => "仪表盘",
+            Page::Proxies => "代理",
+            Page::Profiles => "配置",
+            Page::Requests => "请求",
+            Page::Usage => "流量使用",
+            Page::Tools => "工具",
+            Page::Resources => "资源",
+            Page::Logs => "日志",
         }
     }
 }
 
-impl<T> WhenExt for T {}
+/// `UsagePeriod`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UsagePeriod {
+    Day,
+    Week,
+    Month,
+}
+
+impl UsagePeriod {
+    pub fn title(self) -> &'static str {
+        match self {
+            UsagePeriod::Day => "日",
+            UsagePeriod::Week => "周",
+            UsagePeriod::Month => "月",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            UsagePeriod::Day => 0,
+            UsagePeriod::Week => 1,
+            UsagePeriod::Month => 2,
+        }
+    }
+
+    pub fn from_index(index: usize) -> Self {
+        match index {
+            1 => UsagePeriod::Week,
+            2 => UsagePeriod::Month,
+            _ => UsagePeriod::Day,
+        }
+    }
+
+    /// How many bars a range holds: 24 hours, 7 days, 30 days.
+    pub fn bars(self) -> usize {
+        match self {
+            UsagePeriod::Day => 24,
+            UsagePeriod::Week => 7,
+            UsagePeriod::Month => 30,
+        }
+    }
+}
+
+/// The pages Tools opens (`ListItem.open`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToolsPage {
+    General,
+    Theme,
+    About,
+}
+
+impl ToolsPage {
+    pub fn title(self) -> &'static str {
+        match self {
+            ToolsPage::General => "常规",
+            ToolsPage::Theme => "主题",
+            ToolsPage::About => "关于",
+        }
+    }
+}
+
+/// What a page is laid out by for one frame.
+pub struct Frame {
+    /// The width beside the sidebar.
+    pub width: f32,
+    pub height: f32,
+    pub theme: Theme,
+    pub mode: ViewMode,
+    pub macos: bool,
+}
+
+impl Frame {
+    pub fn mobile(&self) -> bool {
+        self.mode == ViewMode::Mobile
+    }
+
+    /// The drag strip over the page; macOS keeps its traffic lights instead.
+    pub fn window_header(&self) -> f32 {
+        if self.macos { 0.0 } else { theme::WINDOW_HEADER_HEIGHT }
+    }
+}
+
+pub struct AppShell {
+    pub handle: Handle,
+    pub snapshot: Snapshot,
+    pub page: Page,
+    pub seed: u32,
+    /// `None` follows the system (`ThemeMode.system`).
+    pub theme_dark: Option<bool>,
+    pub pure_black: bool,
+    pub theme: Theme,
+    pub sidebar_expanded: bool,
+    /// 0 compact, 1 expanded — the pane animates over 250 ms.
+    pub sidebar_progress: f32,
+    pub sidebar_animating: bool,
+    pub selected_group: usize,
+    /// The groups whose members are folded away on the proxies page.
+    pub expanded: HashSet<String>,
+    /// `delayTestingGroupsProvider`.
+    pub testing: HashSet<String>,
+    pub log_filter: &'static str,
+    pub logs_paused: bool,
+    pub usage_period: UsagePeriod,
+    pub usage_offset: usize,
+    pub usage_selected: Option<usize>,
+    pub tools_page: Option<ToolsPage>,
+    /// `networkSettingProvider.systemProxy` — the app's own switch.
+    pub system_proxy: bool,
+    pub editing: bool,
+    /// When the kernel was last seen — the status card's run time.
+    pub connected_at: Option<std::time::Instant>,
+    pub scroll: ScrollHandle,
+    _pump: Task<()>,
+}
+
+pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
+    let handle = runtime::spawn(runtime::endpoint(), runtime::secret());
+    let pump = {
+        let snapshots = handle.snapshots.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                match snapshots.recv_async().await {
+                    Ok(snapshot) => {
+                        let _ = this.update(cx, |view, cx| view.apply(snapshot, cx));
+                    }
+                    Err(_) => Timer::after(Duration::from_secs(1)).await,
+                }
+            }
+        })
+    };
+    AppShell {
+        handle,
+        snapshot: Snapshot::default(),
+        page: Page::Dashboard,
+        seed: theme::SEEDS[0],
+        theme_dark: None,
+        pure_black: false,
+        theme: Theme::new(theme::SEEDS[0], false, false),
+        sidebar_expanded: true,
+        sidebar_progress: 1.0,
+        sidebar_animating: false,
+        selected_group: 0,
+        expanded: HashSet::new(),
+        testing: HashSet::new(),
+        log_filter: "all",
+        logs_paused: false,
+        usage_period: UsagePeriod::Day,
+        usage_offset: 0,
+        usage_selected: None,
+        tools_page: None,
+        system_proxy: false,
+        editing: false,
+        connected_at: None,
+        scroll: ScrollHandle::new(),
+        _pump: pump,
+    }
+}
+
+impl ToolsPage {
+    /// `_getSettingList` order, then the pages of `_getOtherList`.
+    pub const ALL: [ToolsPage; 3] = [ToolsPage::General, ToolsPage::Theme, ToolsPage::About];
+}
+
+impl AppShell {
+    fn apply(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+        if snapshot.connected && !self.snapshot.connected {
+            self.connected_at = Some(std::time::Instant::now());
+        } else if !snapshot.connected {
+            self.connected_at = None;
+        }
+        self.snapshot = snapshot;
+        cx.notify();
+    }
+
+    pub fn send(&self, command: Command) {
+        self.handle.send(command);
+    }
+
+    pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.page != page || self.tools_page.is_some() {
+            self.page = page;
+            self.tools_page = None;
+            self.editing = false;
+            cx.notify();
+        }
+    }
+
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_expanded = !self.sidebar_expanded;
+        cx.notify();
+        if self.sidebar_animating {
+            return;
+        }
+        self.sidebar_animating = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_millis(16)).await;
+                let settled = this
+                    .update(cx, |view, cx| {
+                        let target = if view.sidebar_expanded { 1.0 } else { 0.0 };
+                        let step = if view.sidebar_progress < target { 0.1 } else { -0.1 };
+                        view.sidebar_progress = (view.sidebar_progress + step).clamp(0.0, 1.0);
+                        cx.notify();
+                        view.sidebar_progress == target
+                    })
+                    .unwrap_or(true);
+                if settled {
+                    break;
+                }
+            }
+            let _ = this.update(cx, |view, _| view.sidebar_animating = false);
+        })
+        .detach();
+    }
+}
+
+impl gpui::Render for AppShell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = f32::from(window.viewport_size().width);
+        let height = f32::from(window.viewport_size().height);
+        let macos = cfg!(target_os = "macos");
+        let dark = self.theme_dark.unwrap_or(matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        ));
+        self.theme = Theme::new(self.seed, dark, self.pure_black);
+        let theme = self.theme;
+        let mode = theme::view_mode(width);
+        let mobile = mode == ViewMode::Mobile;
+        let expanded = !mobile && theme::can_expand_sidebar(mode) && self.sidebar_expanded;
+        let progress = if expanded { self.sidebar_progress } else { 0.0 };
+        let sidebar_width = if mobile { 0.0 } else { 48.0 + 172.0 * progress };
+        let frame = Frame {
+            width: width - sidebar_width,
+            height,
+            theme,
+            mode,
+            macos,
+        };
+        let tools_title = self.tools_page.map_or(Page::Tools.title(), ToolsPage::title);
+        let (page, title, actions): (AnyElement, &str, Vec<AnyElement>) = match self.page {
+            Page::Dashboard => (
+                views::dashboard::render(self, &frame, cx),
+                Page::Dashboard.title(),
+                views::dashboard::actions(self, &frame, cx),
+            ),
+            Page::Proxies => (
+                views::proxies::render(self, &frame, cx),
+                Page::Proxies.title(),
+                views::proxies::actions(self, &frame, cx),
+            ),
+            Page::Profiles => (
+                views::profiles::render(self, &frame, cx),
+                Page::Profiles.title(),
+                views::profiles::actions(self, &frame, cx),
+            ),
+            Page::Requests => (
+                views::requests::render(self, &frame, cx),
+                Page::Requests.title(),
+                views::requests::actions(self, &frame, cx),
+            ),
+            Page::Usage => (views::usage::render(self, &frame, cx), Page::Usage.title(), Vec::new()),
+            Page::Tools => (
+                views::tools::render(self, &frame, cx),
+                tools_title,
+                views::tools::actions(self, &frame, cx),
+            ),
+            Page::Resources => (views::resources::render(self, &frame, cx), Page::Resources.title(), Vec::new()),
+            Page::Logs => (views::logs::render(self, &frame, cx), Page::Logs.title(), Vec::new()),
+        };
+        let header = frame.window_header();
+
+        let mut main = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(theme.page())
+            .pt(px(header))
+            .child(ui::page(title, page, actions, &theme, frame.width));
+        if mobile {
+            main = main.child(self.mobile_bar(&frame, cx));
+        }
+
+        let mut root = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_row()
+            .bg(theme.page())
+            .text_color(theme.text())
+            .typo(AppTextStyle::Subheadline, false, theme.text());
+        if !mobile {
+            root = root.child(self.sidebar(&frame, progress, cx));
+        }
+        root = root.child(main);
+        if header > 0.0 {
+            root = root.child(window_header(&frame));
+        }
+        root
+    }
+}
+
+/// The 32 tall strip over everything: a drag area with the caption buttons
+/// at its end (`WindowHeaderContainer`).
+fn window_header(frame: &Frame) -> AnyElement {
+    let theme = &frame.theme;
+    let color = theme.text();
+    let hover = theme.sidebar_hover();
+    let close_hover = theme.error_container();
+    let (width, height) = (theme::CAPTION_BUTTON_WIDTH, theme::WINDOW_HEADER_HEIGHT);
+    let button = |id: &'static str, area: WindowControlArea, glyph: AnyElement, hover: gpui::Hsla| {
+        div()
+            .id(id)
+            .window_control_area(area)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w(px(width))
+            .h(px(height))
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
+            .child(glyph)
+    };
+    let minimize = div().w(px(10.0)).h(px(1.0)).bg(color).into_any_element();
+    let maximize = div()
+        .size(px(10.0))
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(color)
+        .into_any_element();
+    let close = icons::icon(icons::CLOSE, 20.0, color).into_any_element();
+    div()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .w_full()
+        .h(px(height))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_end()
+        .window_control_area(WindowControlArea::Drag)
+        .child(button("window-min", WindowControlArea::Min, minimize, hover))
+        .child(button("window-max", WindowControlArea::Max, maximize, hover))
+        .child(button("window-close", WindowControlArea::Close, close, close_hover))
+        .into_any_element()
+}
+
+impl AppShell {
+    /// prism_ui `NavigationSidebar` — compact 48, expanded 220.
+    fn sidebar(&self, frame: &Frame, progress: f32, cx: &mut Context<AppShell>) -> AnyElement {
+        let theme = &frame.theme;
+        let compact = if frame.macos { theme::MACOS_TRAFFIC_LIGHTS_AREA.0 } else { theme::SIDEBAR_COMPACT_WIDTH };
+        let side_inset = theme::SIDEBAR_MAX_SIDE_INSET.min((compact - theme::SIDEBAR_ITEM_SIZE) / 2.0);
+        let item_width = compact - side_inset * 2.0;
+        let icon_inset = (item_width - theme::SIDEBAR_ICON_SIZE) / 2.0;
+        let row_width = theme::SIDEBAR_EXPANDED_WIDTH - side_inset * 2.0;
+        let stride = theme::SIDEBAR_ITEM_SIZE + theme::SIDEBAR_ITEM_GAP;
+        let top = if frame.macos {
+            theme::MACOS_TRAFFIC_LIGHTS_AREA.1 + theme::SIDEBAR_VERTICAL_INSET
+        } else {
+            theme::SIDEBAR_VERTICAL_INSET
+        };
+        let label_opacity = ((progress - 0.4) / 0.6).clamp(0.0, 1.0);
+        let icon_color = theme.text_secondary();
+        let label_color = theme.text();
+        let selected_fill = theme.sidebar_selected();
+        let hover_fill = theme.sidebar_hover();
+        let primary = theme.primary();
+        let chrome = theme.chrome();
+        let current = self.page;
+        let width = compact + (theme::SIDEBAR_EXPANDED_WIDTH - compact) * progress;
+        let toggle_fill = hover_fill;
+
+        let toggle = div()
+            .id("sidebar-toggle")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w(px(theme::SIDEBAR_ITEM_SIZE))
+            .h(px(theme::SIDEBAR_ITEM_SIZE))
+            .rounded(px(theme::SIDEBAR_ITEM_RADIUS))
+            .cursor_pointer()
+            .hover(move |style| style.bg(toggle_fill))
+            .on_click(cx.listener(|view, _event, _window, cx| view.toggle_sidebar(cx)))
+            .child(icons::icon(icons::sidebar(progress > 0.5), theme::SIDEBAR_ICON_SIZE, icon_color));
+
+        let items: Vec<AnyElement> = MAIN_PAGES
+            .iter()
+            .enumerate()
+            .map(|(index, page)| {
+                let page = *page;
+                let selected = page == current;
+                let item_fill = if selected { selected_fill } else { hover_fill };
+                let item = div()
+                    .id(("nav", index))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(theme::SIDEBAR_ITEM_SIZE))
+                    .w(px(item_width + (row_width - item_width) * progress))
+                    .rounded(px(theme::SIDEBAR_ITEM_RADIUS))
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .when(selected, |this| this.bg(selected_fill))
+                    .hover(move |style| style.bg(item_fill))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.navigate(page, cx);
+                    }))
+                    .child(div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .w(px(theme::SIDEBAR_ICON_SIZE + icon_inset * 2.0))
+                        .child(icons::icon_fill(
+                            page.glyph(),
+                            theme::SIDEBAR_ICON_SIZE,
+                            if selected { primary } else { icon_color },
+                            if selected { 1.0 } else { 0.0 },
+                            chrome,
+                        )))
+                    .when(progress > 0.0, |this| {
+                        this.child(ui::gap(theme::SIDEBAR_LABEL_GAP))
+                            .child(div().flex_1().min_w(px(0.0)).opacity(label_opacity).child(ui::line(
+                                page.title().to_string(),
+                                AppTextStyle::Subheadline,
+                                false,
+                                label_color,
+                            )))
+                    });
+                div().flex().flex_none().items_center().h(px(stride)).px(px(side_inset)).child(item)
+            })
+            .collect();
+        let selected_index = MAIN_PAGES.iter().position(|page| *page == current).unwrap_or(0);
+        let indicator_top = selected_index as f32 * stride + (stride - theme::SIDEBAR_INDICATOR_HEIGHT) / 2.0;
+
+        div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .w(px(width))
+            .h_full()
+            .bg(chrome)
+            .border_r_1()
+            .border_color(theme.divider())
+            .pt(px(top))
+            .child(div().flex_none().pl(px(side_inset)).child(toggle))
+            .child(ui::gap_h(theme::SIDEBAR_TOGGLE_GAP))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .children(items)
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(side_inset))
+                            .top(px(indicator_top))
+                            .w(px(theme::SIDEBAR_INDICATOR_WIDTH))
+                            .h(px(theme::SIDEBAR_INDICATOR_HEIGHT))
+                            .rounded_full()
+                            .bg(primary),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// `NavigationBar` — the docked 80 tall bar of the mobile view.
+    fn mobile_bar(&self, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
+        let theme = &frame.theme;
+        let current = self.page;
+        let shown = MOBILE_PAGES.iter().position(|page| *page == current).unwrap_or(0);
+        let (indicator_w, indicator_h) = theme::NAV_INDICATOR;
+        let primary = theme.primary();
+        let secondary = theme.text_secondary();
+        let text_color = theme.text();
+        let pill = theme.inset();
+        div()
+            .flex()
+            .flex_none()
+            .h(px(theme::NAV_BAR_HEIGHT))
+            .bg(theme.floating())
+            .children(MOBILE_PAGES.iter().enumerate().map(|(index, page)| {
+                let page = *page;
+                let selected = index == shown;
+                let icon_color = if selected { primary } else { secondary };
+                let label_color = if selected { text_color } else { secondary };
+                div()
+                    .id(("mobile-nav", index))
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(4.0))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.navigate(page, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .w(px(indicator_w))
+                            .h(px(indicator_h))
+                            .rounded_full()
+                            .when(selected, |this| this.bg(pill))
+                            .child(icons::icon(page.glyph(), theme::SIDEBAR_ICON_SIZE, icon_color)),
+                    )
+                    .child(ui::text(page.title().to_string(), AppTextStyle::Caption1, true, label_color))
+            }))
+            .into_any_element()
+    }
+}
+
+/// Open the FMeow window at `defaultWindowSize` over the hidden title bar.
+pub fn run() {
+    Application::new().run(|cx: &mut App| {
+        let (width, height) = theme::DEFAULT_WINDOW_SIZE;
+        let bounds = Bounds {
+            origin: point(px(0.0), px(0.0)),
+            size: size(px(width), px(height)),
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(theme::MIN_WINDOW_SIZE.0), px(theme::MIN_WINDOW_SIZE.1))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("FMeow".into()),
+                appears_transparent: true,
+                traffic_light_position: None,
+            }),
+            window_decorations: if cfg!(target_os = "macos") {
+                None
+            } else {
+                Some(WindowDecorations::Client)
+            },
+            ..Default::default()
+        };
+        cx.open_window(options, |_, cx| cx.new(|cx| app_shell(cx)))
+            .expect("failed to open the FMeow window");
+        cx.activate(true);
+    });
+}
