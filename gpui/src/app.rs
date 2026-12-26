@@ -13,7 +13,7 @@ use gpui::{
     Application, AppContext, Bounds, Context, Div, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Task,
     Timer, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowControlArea,
-    WindowDecorations, WindowOptions,
+    WindowBackgroundAppearance, WindowDecorations, WindowOptions,
 };
 
 use crate::icons::{self, Glyph};
@@ -80,6 +80,20 @@ impl Page {
             Page::Logs => "日志",
         }
     }
+
+    /// A stable ordinal for animation keys.
+    pub fn index(self) -> usize {
+        match self {
+            Page::Dashboard => 0,
+            Page::Proxies => 1,
+            Page::Profiles => 2,
+            Page::Requests => 3,
+            Page::Usage => 4,
+            Page::Tools => 5,
+            Page::Resources => 6,
+            Page::Logs => 7,
+        }
+    }
 }
 
 /// `UsagePeriod`.
@@ -129,6 +143,7 @@ impl UsagePeriod {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ToolsPage {
     General,
+    Tun,
     Theme,
     About,
 }
@@ -137,6 +152,7 @@ impl ToolsPage {
     pub fn title(self) -> &'static str {
         match self {
             ToolsPage::General => "常规",
+            ToolsPage::Tun => "TUN 模式",
             ToolsPage::Theme => "主题",
             ToolsPage::About => "关于",
         }
@@ -231,6 +247,8 @@ pub struct AppShell {
     pub system_proxy: bool,
     /// Whether the OS starts the app on login.
     pub autostart: bool,
+    /// Liquid glass: blurred window with translucent surfaces.
+    pub glass: bool,
     pub editing: bool,
     /// The open add-subscription dialog, if any.
     pub dialog: Option<AddDialog>,
@@ -287,6 +305,7 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         tools_page: None,
         system_proxy: false,
         autostart: crate::meow::process::autostart_enabled(),
+        glass: true,
         editing: false,
         dialog: None,
         hidden_slots: HashSet::new(),
@@ -301,7 +320,7 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
 
 impl ToolsPage {
     /// `_getSettingList` order, then the pages of `_getOtherList`.
-    pub const ALL: [ToolsPage; 3] = [ToolsPage::General, ToolsPage::Theme, ToolsPage::About];
+    pub const ALL: [ToolsPage; 4] = [ToolsPage::General, ToolsPage::Tun, ToolsPage::Theme, ToolsPage::About];
 }
 
 impl AppShell {
@@ -333,6 +352,7 @@ impl AppShell {
             _ => None,
         };
         self.pure_black = settings.get("pure_black").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        self.glass = settings.get("glass").and_then(serde_json::Value::as_bool).unwrap_or(true);
         self.seed = settings
             .get("seed")
             .and_then(serde_json::Value::as_u64)
@@ -372,6 +392,7 @@ impl AppShell {
             "seed": self.seed,
             "hidden_slots": slots,
             "slot_order": self.slot_order,
+            "glass": self.glass,
             "log_filter": self.log_filter,
         });
         self.send(Command::StoreSettings(value));
@@ -472,7 +493,7 @@ impl gpui::Render for AppShell {
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
-        self.theme = Theme::new(self.seed, dark, self.pure_black);
+        self.theme = Theme::with_glass(self.seed, dark, self.pure_black, self.glass);
         let theme = self.theme;
         let mode = theme::view_mode(width);
         let mobile = mode == ViewMode::Mobile;
@@ -531,7 +552,13 @@ impl gpui::Render for AppShell {
             .flex_col()
             .bg(theme.page())
             .pt(px(header))
-            .child(ui::page(title, page, actions, &theme, frame.width));
+            .child(
+                ui::page(title, page, actions, &theme, frame.width).with_animation(
+                    ("page-fade", page.index()),
+                    Animation::new(Duration::from_millis(160)),
+                    |page, delta| page.opacity(0.55 + 0.45 * delta),
+                ),
+            );
         if mobile {
             main = main.child(self.mobile_bar(&frame, cx));
         }
@@ -1081,6 +1108,9 @@ pub fn run() {
                 appears_transparent: true,
                 traffic_light_position: None,
             }),
+            // Liquid glass: the window blurs whatever is behind it; the theme
+            // decides how translucent each surface sits over it.
+            window_background: WindowBackgroundAppearance::Blurred,
             window_decorations: if cfg!(target_os = "macos") {
                 None
             } else {

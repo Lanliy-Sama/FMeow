@@ -120,6 +120,9 @@ pub struct Snapshot {
     pub tcp_concurrent: bool,
     pub find_process_mode: String,
     pub tun: bool,
+    pub tun_auto_route: bool,
+    pub tun_dns_hijack: bool,
+    pub disable_keep_alive: bool,
     /// Instant rates in bytes per second.
     pub up: u64,
     pub down: u64,
@@ -179,6 +182,11 @@ pub enum Command {
     SetTcpConcurrent(bool),
     SetFindProcessMode(String),
     SetTun(bool),
+    SetTunAutoRoute(bool),
+    SetTunDnsHijack(bool),
+    SetDisableKeepAlive(bool),
+    /// `POST /api/config/save` — persist the kernel's live config.
+    SaveConfig,
     SetLogLevel(String),
     CloseConnection(String),
     CloseAllConnections,

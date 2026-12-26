@@ -220,6 +220,14 @@ impl MeowApi {
         Ok(())
     }
 
+    /// `POST /api/config/save` — persist the kernel's live config to disk.
+    pub async fn save_config(&self) -> Result<()> {
+        self.client
+            .empty(reqwest::Method::POST, "api/config/save")
+            .await?;
+        Ok(())
+    }
+
     /// `POST /api/subscriptions` — add a subscription and apply it.
     pub async fn add_subscription(&self, name: &str, url: &str) -> Result<()> {
         self.client

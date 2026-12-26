@@ -207,29 +207,42 @@ pub fn chrome_surface(s: &Scheme) -> u32 {
 pub struct Theme {
     pub scheme: Scheme,
     pub pure_black: bool,
+    /// Liquid glass: the window blurs what is behind it and the big surfaces
+    /// turn translucent.
+    pub glass: bool,
 }
 
 impl Theme {
     pub fn new(seed: u32, dark: bool, pure_black: bool) -> Self {
+        Self::with_glass(seed, dark, pure_black, false)
+    }
+
+    pub fn with_glass(seed: u32, dark: bool, pure_black: bool, glass: bool) -> Self {
         let mut scheme = Scheme::load(seed, dark);
         // `toPureBlack`: the two darkest neutrals go fully black.
         if dark && pure_black {
             scheme.surface = 0xFF000000;
             scheme.surface_lowest = 0xFF000000;
         }
-        Self { scheme, pure_black }
+        Self { scheme, pure_black, glass }
     }
 
     pub fn dark(&self) -> bool {
         self.scheme.dark
     }
 
-    pub fn page(&self) -> Hsla { c(SurfaceLevel::Page.color(&self.scheme)) }
-    pub fn card(&self) -> Hsla { c(SurfaceLevel::Card.color(&self.scheme)) }
-    pub fn block(&self) -> Hsla { c(SurfaceLevel::Block.color(&self.scheme)) }
-    pub fn inset(&self) -> Hsla { c(SurfaceLevel::Inset.color(&self.scheme)) }
+    /// A surface painted over the blurred window: translucent when the glass
+    /// is on, opaque otherwise.
+    fn frosted(&self, argb: u32, alpha: f32) -> Hsla {
+        if self.glass { ca(argb, alpha) } else { c(argb) }
+    }
+
+    pub fn page(&self) -> Hsla { self.frosted(SurfaceLevel::Page.color(&self.scheme), 0.72) }
+    pub fn card(&self) -> Hsla { self.frosted(SurfaceLevel::Card.color(&self.scheme), 0.86) }
+    pub fn block(&self) -> Hsla { self.frosted(SurfaceLevel::Block.color(&self.scheme), 0.80) }
+    pub fn inset(&self) -> Hsla { self.frosted(SurfaceLevel::Inset.color(&self.scheme), 0.72) }
     pub fn floating(&self) -> Hsla { c(SurfaceLevel::Page.floating_color(&self.scheme)) }
-    pub fn chrome(&self) -> Hsla { c(chrome_surface(&self.scheme)) }
+    pub fn chrome(&self) -> Hsla { self.frosted(chrome_surface(&self.scheme), 0.66) }
 
     pub fn primary(&self) -> Hsla { c(self.scheme.primary) }
     pub fn on_primary(&self) -> Hsla { c(self.scheme.on_primary) }

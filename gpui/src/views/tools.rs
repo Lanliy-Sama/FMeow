@@ -38,6 +38,7 @@ pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
     match shell.tools_page {
         None => hub(shell, frame, cx),
         Some(ToolsPage::General) => general(shell, frame, cx),
+        Some(ToolsPage::Tun) => tun_page(shell, frame, cx),
         Some(ToolsPage::Theme) => theme_page(shell, frame, cx),
         Some(ToolsPage::About) => about(shell, frame),
     }
@@ -70,7 +71,8 @@ fn hub(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElemen
         .map(|(index, page)| {
             let (glyph, title, subtitle) = match page {
                 ToolsPage::General => (icons::SLIDERS, "常规", "内核开关、出站模式与日志级别"),
-                ToolsPage::Theme => (icons::PAINTBRUSH, "主题", "外观、纯黑与主题色"),
+                ToolsPage::Tun => (icons::VPN, "TUN 模式", "接管全系统的流量"),
+                ToolsPage::Theme => (icons::PAINTBRUSH, "主题", "外观、纯黑、液态玻璃与主题色"),
                 ToolsPage::About => (icons::INFO, "关于", "版本、内核与协议"),
             };
             let target = *page;
@@ -296,6 +298,16 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyEl
             }),
             &theme,
         ),
+        action_row(
+            "tools-save-config",
+            icons::CODE,
+            "保存内核配置",
+            ui::button("tools-save-config-button", "保存".to_string(), None, theme.block(), theme.text(), theme.ink_over(SurfaceLevel::Block.color(&theme.scheme)), theme::BUTTON_SECTION, cx, |view, cx| {
+                view.send(Command::SaveConfig);
+                cx.notify();
+            }),
+            &theme,
+        ),
     ];
     let app = vec![
         switch_row("tools-system-proxy", icons::SHUFFLE, "系统代理", on_text(shell.system_proxy), shell.system_proxy, &theme, cx, |view, cx| {
@@ -314,6 +326,50 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyEl
         shell,
         frame,
         vec![section("内核", &theme, kernel), section("应用", &theme, app)],
+    )
+}
+
+/// TUN 模式 — the live TUN knobs Meow merges over its config.
+fn tun_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElement {
+    let theme = shell.theme;
+    let snap = &shell.snapshot;
+    let rows = vec![
+        switch_row("tun-enable", icons::VPN, "启用 TUN", on_text(snap.tun), snap.tun, &theme, cx, |view, cx| {
+            view.send(Command::SetTun(!view.snapshot.tun));
+            cx.notify();
+        }),
+        switch_row(
+            "tun-auto-route",
+            icons::SPLIT,
+            "自动路由",
+            "让内核接管默认路由".to_string(),
+            snap.tun_auto_route,
+            &theme,
+            cx,
+            |view, cx| {
+                view.send(Command::SetTunAutoRoute(!view.snapshot.tun_auto_route));
+                cx.notify();
+            },
+        ),
+        switch_row(
+            "tun-dns-hijack",
+            icons::WIFI,
+            "DNS 劫持",
+            "把所有 DNS 查询引到内核".to_string(),
+            snap.tun_dns_hijack,
+            &theme,
+            cx,
+            |view, cx| {
+                view.send(Command::SetTunDnsHijack(!view.snapshot.tun_dns_hijack));
+                cx.notify();
+            },
+        ),
+    ];
+    body(
+        "tools-tun-scroll",
+        shell,
+        frame,
+        vec![section("TUN", &theme, rows)],
     )
 }
 
@@ -396,12 +452,17 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
         view.save_settings();
         cx.notify();
     });
+    let glass = switch_row("theme-glass", icons::LAYERS, "液态玻璃", "窗口背景模糊与半透明表面".to_string(), shell.glass, &theme, cx, |view, cx| {
+        view.glass = !view.glass;
+        view.save_settings();
+        cx.notify();
+    });
     body(
         "tools-theme-scroll",
         shell,
         frame,
         vec![
-            section("外观", &theme, vec![appearance, black]),
+            section("外观", &theme, vec![appearance, black, glass]),
             section("主题色", &theme, vec![swatches.into_any_element()]),
         ],
     )

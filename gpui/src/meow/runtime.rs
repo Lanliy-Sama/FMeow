@@ -212,10 +212,14 @@ impl Runtime {
         self.snap.allow_lan = flag(&value, "allow-lan").unwrap_or(false);
         self.snap.tcp_concurrent = flag(&value, "tcp-concurrent").unwrap_or(false);
         self.snap.find_process_mode = text(&value, "find-process-mode").unwrap_or_default();
-        self.snap.tun = value
-            .get("tun")
-            .and_then(|tun| tun.get("enable"))
-            .and_then(Value::as_bool)
+        self.snap.disable_keep_alive = flag(&value, "disable-keep-alive").unwrap_or(false);
+        let tun = value.get("tun").cloned().unwrap_or_default();
+        self.snap.tun = tun.get("enable").and_then(Value::as_bool).unwrap_or(false);
+        self.snap.tun_auto_route = tun.get("auto-route").and_then(Value::as_bool).unwrap_or(false);
+        self.snap.tun_dns_hijack = tun
+            .get("dns-hijack")
+            .and_then(Value::as_array)
+            .map(|hijacks| !hijacks.is_empty())
             .unwrap_or(false);
     }
 
@@ -366,6 +370,13 @@ impl Runtime {
             Command::SelectProxy { group, name } => api.select_proxy(&group, &name).await,
             Command::SetTcpConcurrent(value) => api.patch_config(json!({ "tcp-concurrent": value })).await,
             Command::SetFindProcessMode(mode) => api.patch_config(json!({ "find-process-mode": mode })).await,
+            Command::SetTunAutoRoute(value) => api.patch_config(json!({ "tun": { "auto-route": value } })).await,
+            Command::SetTunDnsHijack(value) => {
+                let hijack = if value { json!(["any"]) } else { json!([]) };
+                api.patch_config(json!({ "tun": { "dns-hijack": hijack } })).await
+            }
+            Command::SetDisableKeepAlive(value) => api.patch_config(json!({ "disable-keep-alive": value })).await,
+            Command::SaveConfig => api.save_config().await,
             Command::SetTun(value) => api.patch_config(json!({ "tun": { "enable": value } })).await,
             Command::SetLogLevel(level) => api.patch_config(json!({ "log-level": level })).await,
             Command::CloseConnection(id) => api.close_connection(&id).await,
