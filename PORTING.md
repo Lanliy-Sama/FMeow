@@ -48,6 +48,12 @@ gpui/                    # 新前端（当前实现）
     启动加载、变更即存：主题/纯黑/种子/槽位/日志级别）；订阅**编辑与删除**
     （对话框预填 + `DELETE /api/subscriptions/{name}`，卡片新增编辑/删除按钮）；
     槽位**排序**（槽位表内上移/下移，`effective_order` 驱动网格）
+  - 实测反馈（`e0e439e2`）：内核**自动启动**——二进制取应用旁或 PATH，
+    `<home>/config.yaml` 缺失时写入启动配置（mixed-port 7890 + controller
+    9090），控制器无响应即拉起；状态卡直接显示内核错误原文；设置面对齐
+    Meow 真实 PATCH 面（`tcp-concurrent`、`find-process-mode`，移除
+    Meow 不支持的 allow-lan 假开关，新增**开机自启**：注册表/autostart/
+    LaunchAgent）；对话框与槽位表接入 gpui `Animation`（200ms ease_out_quint）
 - 待办（按优先级）：
   - 配置预览页（profiles/preview：展示订阅贡献的节点/分组——需要把
     `/providers/proxies/{name}` 拉进快照）
