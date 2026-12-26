@@ -112,6 +112,19 @@ WS 鉴权：upgrade 带 `Authorization: Bearer <secret>`，或 `?token=<secret>`
 首版草稿一次提交落库；正式端口（theme/schemes/icons/ui/snapshot/runtime/app + 8 页面）以
 Git Data API 单次原子提交落库（blob SHA 校验），此后每轮编译修复一个提交。
 
+## 去 Flutter 化（`880923e8`，2026-12-26）
+移植完成后，原 Flutter 前端一次性移除，使仓库尽可能保持 100% 纯 Rust：
+- 删除 `lib/ test/ integration_test/ arb/ android/ linux/ macos/ windows/ plugins/`
+  （含 Flutter↔Rust 桥接插件 rust_api 与 prism_ui 子模块）、`concord` 子模块
+  （concord-net，C#）、`.run/`、`tool/` 下的全部 `.dart` 脚本与 `tool/src/`，以及
+  `pubspec*`、`analysis_options.yaml`、`build*.yaml`、`lint_options.yaml`、`l10n.yaml`、
+  `.metadata`、`.gitmodules`、Flutter 发布流水线 `.github/workflows/build.yaml`。
+- 重写 `README.md` / `README_zh_CN.md` / `AGENTS.md` / `Makefile`（纯 Rust 目标：
+  `make build` = `cargo build --release --manifest-path gpui/Cargo.toml`）与
+  `.pre-commit-config.yaml`（去掉 dart 钩子）。
+- 保留：`gpui/`、`services/helper`（Rust）、`assets*`（图像数据）、`site/` +
+  `tool/` 的 shell/JS 站点脚本、`changelog*`、AI 配置目录。
+
 ## 风险
 - `gpui` crate 版本与平台依赖（Linux 需要 vulkan/fontconfig 等）在 Action 里以 apt 步骤解决。
 - meow-rs 扩展端点（/statistics /traffic/ledger /logbook 等）已按官方文档核对；如 kernel 版本变动需回归。
