@@ -315,7 +315,9 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
             }
         } else {
             let mut summary: Vec<AnyElement> = Vec::new();
-            for (key, build) in [("stats", stats_card), ("summary", groups_summary)] {
+            let pairs: [(&'static str, fn(&AppShell, Density) -> AnyElement); 2] =
+                [("stats", stats_card), ("summary", groups_summary)];
+            for (key, build) in pairs {
                 if let Some(placed) = place(key, span(2), build(shell, density), cx) {
                     summary.push(placed);
                 }
@@ -347,7 +349,9 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
                 rows.push(row(heights.control, vec![placed]));
             }
         }
-        for (key, build) in [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)] {
+        let slots: [(&'static str, fn(&AppShell, Density) -> AnyElement); 4] =
+            [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)];
+        for (key, build) in slots {
             if let Some(placed) = place(key, half, build(shell, density, cx), cx) {
                 rows.push(row(heights.middle, vec![placed]));
             }

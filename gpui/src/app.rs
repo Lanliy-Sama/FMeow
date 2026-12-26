@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, point, px, rgba, size, AnyElement, App, Application, AppContext, Bounds, Context,
+    div, point, px, rgba, size, AnyElement, App, Application, AppContext, Bounds, Context, Div,
     FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, ScrollHandle,
     Stateful, StatefulInteractiveElement, Styled, Task, Timer, TitlebarOptions, Window,
     WindowAppearance, WindowBounds, WindowControlArea, WindowDecorations, WindowOptions,
@@ -640,7 +640,7 @@ impl AppShell {
                                 },
                             )),
                     )
-                    .child(div().flex_1().min_h(px(0.0)).overflow_y_scroll().children(rows)),
+                    .child(div().id("slot-sheet-list").flex_1().min_h(px(0.0)).overflow_y_scroll().children(rows)),
             )
             .into_any_element()
     }
