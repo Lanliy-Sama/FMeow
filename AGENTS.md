@@ -1,68 +1,43 @@
 # AGENTS.md
 
-This file is the entry point for AI coding agents working in this repository. Keep it small: each rule below is the
-one-line form, and its explanation lives in the linked `.agents/` file.
+This file is the entry point for AI coding agents working in this repository. It reflects the repository after the
+Flutter frontend was replaced by the GPUI application; the historical Flutter-era guides under `.agents/` are kept for
+reference but no longer describe how to build or change anything.
 
-## Start Here
+## What lives here
 
-Read these files before making changes:
+- `gpui/` — the application: one Rust crate (`fmeow-gpui`) on the gpui toolkit, driving the Meow kernel's REST/WS
+  external controller. `gpui/src/app.rs` is the shell and router, `gpui/src/meow/` the kernel client and runtime,
+  `gpui/src/views/` one module per page, `gpui/src/theme/` the design tokens, `gpui/src/icons.rs` the glyph set.
+- `services/helper/` — a small Rust helper crate used by tooling.
+- `tool/` — shell and site tooling (`build_site.sh` for `site/`, git hooks in `tool/hooks/`). The `.dart` scripts of
+  the Flutter era are gone.
+- `PORTING.md` — the authoritative record of the Flutter → GPUI port: design tokens, API mapping, and what remains.
+- `assets/`, `snapshots/`, `site/` — images, screenshots and the website; data only.
 
-- [.agents/project.md](.agents/project.md): project overview, versions, and build dependencies.
-- [.agents/commands.md](.agents/commands.md): build, development, code generation, and test commands.
-- [.agents/rules.md](.agents/rules.md): lint, testing, generated-code, and workflow rules.
+## Working on `gpui/`
 
-Read these only when the task touches their area:
+- Design tokens (`gpui/src/theme.rs`, `theme/schemes.rs`) are ported one-to-one from prism_ui and the original
+  Flutter sources; keep new constants in the same style and units instead of inventing values.
+- Icons are painted glyph paths (`icons.rs`), not assets; extend the same 24-grid system.
+- Kernel interaction goes through `meow/runtime.rs` commands and the `Snapshot`; views never call HTTP themselves.
+- The vendored `gpui/vendor/xattr-0.2.3` patch exists because of a libc errno change on Linux; see `gpui/Cargo.toml`.
 
-- [.agents/architecture.md](.agents/architecture.md): core integration, providers, database, managers, build system, and
-  local plugins.
-- [.agents/setting-changes.md](.agents/setting-changes.md): whether a changed setting is patched live, re-applies the
-  profile, or asks for an Android VPN restart.
-- [.agents/surfaces.md](.agents/surfaces.md): fill levels, selection and status colors, and the few borders that
-  remain, for any change to how a surface is colored.
-- [.agents/ios-measurements.md](.agents/ios-measurements.md): measured iOS values the iOS-style surfaces and motion
-  follow, and the deliberate deviations from them.
-- [.agents/agent-config.md](.agents/agent-config.md): where agent guidance belongs, the repo skills in
-  `.agents/skills/`, and worktree hygiene.
-- [.agents/flutter-upgrade.md](.agents/flutter-upgrade.md): SDK-pinned workarounds to recheck before changing the
-  Flutter version.
-- [concord/AGENTS.md](concord/AGENTS.md): the Rust core's own rules, for any change inside `concord/`.
+## Build and check
+
+- `make build` (or `cd gpui && cargo build --release`) builds the app; `make rust-check` formats and tests
+  `services/helper`.
+- Linux needs the gpui system libraries listed in `README.md` and `.github/workflows/nightly.yml`.
+- Every push builds all three desktop platforms and republishes the `Nightly` release; keep `main` compilable.
 
 ## Highest Priority Rules
 
-- Implement an explicitly requested, scoped, low-risk change directly. Do not require brainstorming, design documents,
-  implementation plans, multiple-option proposals, or repeated confirmation; ask only when ambiguity, destructive
-  impact, extra authority, or scope expansion could change the result.
-- The request sets the scope: an unrequested fix, cleanup, or refactor is a follow-up in the summary, except stale
-  comments in files you edit. Edit surgically, keep scratch checks out of the repository, and commit tests only where
-  the task or the neighbouring code keeps them.
-- A comment carries only what the code cannot say; never restate, narrate the change, or keep commented-out code. The
-  `comment-density` gate fails a file whose added lines exceed 5% standalone comments. See Comments in
-  [rules.md](.agents/rules.md).
-- Start FlClash on the host only as a safe mode build, and end only processes you started, by recorded pid; never kill
-  by name. See Running the App Locally in [rules.md](.agents/rules.md).
-- Use `flutter test`, not `dart test`. Run code generation after changing models, providers, or the database schema,
-  and never edit generated files.
-- Desktop Core process convergence belongs to `lib/core/desktop/` and Android service intent arbitration to
-  `ServiceState`; UI and providers request transitions, never own them. Keep start/stop/restart latest-intent-safe.
-  See Lifecycle Rules in [rules.md](.agents/rules.md).
-- Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as
-  regular commits. See Commit Messages in [rules.md](.agents/rules.md).
-- Never write machine-local identifiers into the repository: the home directory or user name, an absolute checkout
-  path, the host name, or a personal email. Use `$HOME`, a repository-relative path, or a placeholder.
-- Round every corner with a superellipse from `prism_ui/lib/shape.dart`; `test/lint/superellipse_corners_test.dart`
-  enforces it. See Corner Radius in [rules.md](.agents/rules.md).
-- Anything that moves drops no frame while it moves and at most one as it starts (8 ms of UI work at 120 Hz). See UI
-  Frame Budget in [rules.md](.agents/rules.md).
-- Follow `lint_options.yaml`: single quotes, trailing commas, `child:` last, no `print()`, const/final, declared return
-  types.
-- Before reporting done, run `flutter pub get`, `flutter analyze --no-fatal-infos`, and the tests the change reaches;
-  the full suite runs only on `dev` before it is squashed into `main`. See the
-  [test-scope](.agents/skills/test-scope/SKILL.md) skill. Say which check was skipped when a toolchain the build hook
-  needs (`cargo`, the toolchain in `concord/rust-toolchain.toml`, or the Go release and C compiler the Tailscale
-  library needs; see Build Dependencies in [project.md](.agents/project.md)) is missing.
-
-## Repo Skills
-
-Use the skills in `.agents/skills/` when a task matches their descriptions; `.claude/skills/` symlinks expose them to
-Claude Code. They cover localization, UI work, UI performance, core/platform changes, test scope, and pre-commit
-structural review.
+- Implement an explicitly requested, scoped, low-risk change directly; ask only when ambiguity, destructive impact,
+  extra authority, or scope expansion could change the result.
+- A comment carries only what the code cannot say; the `comment-density` gate fails a file whose added lines exceed
+  5% standalone comments.
+- Commits follow Conventional Commits and carry no `Co-authored-by` trailer for a coding agent.
+- Never write machine-local identifiers into the repository: a home directory or user name, an absolute checkout
+  path, a host name, or a personal email.
+- Do not reintroduce non-Rust application code (Flutter/Dart, web views, scripting languages); the project's goal is
+  to stay pure Rust.
