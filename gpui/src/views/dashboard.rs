@@ -566,7 +566,7 @@ fn status_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -
     // complaint so a cold start explains itself.
     let (address, address_color) = if running {
         ("出口地址".to_string(), theme.text())
-    } else if let Some(error) = snap.error.clone() {
+    } else if let Some(error) = shell.snapshot.error.clone() {
         (error.chars().take(64).collect(), theme.error())
     } else {
         ("未连接内核".to_string(), theme.text_secondary())

@@ -627,7 +627,6 @@ impl AppShell {
             .items_center()
             .justify_center()
             .bg(rgba(0x00000066))
-            .with_animation("add-dialog-anim", Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()), |plate, delta| plate.opacity(delta))
             .child(
                 div()
                     .flex()
@@ -677,6 +676,11 @@ impl AppShell {
                                 },
                             )),
                     ),
+            )
+            .with_animation(
+                "add-dialog-anim",
+                Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
+                |plate, delta| plate.opacity(delta),
             )
             .into_any_element()
     }
@@ -760,7 +764,6 @@ impl AppShell {
             .items_center()
             .justify_end()
             .bg(rgba(0x00000066))
-            .with_animation("slot-sheet-anim", Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()), |plate, delta| plate.opacity(delta))
             .child(
                 div()
                     .flex()
@@ -798,6 +801,11 @@ impl AppShell {
                             )),
                     )
                     .child(div().id("slot-sheet-list").flex_1().min_h(px(0.0)).overflow_y_scroll().children(rows)),
+            )
+            .with_animation(
+                "slot-sheet-anim",
+                Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
+                |plate, delta| plate.opacity(delta),
             )
             .into_any_element()
     }
