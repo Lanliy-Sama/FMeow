@@ -33,10 +33,10 @@ gpui/                    # 新前端（当前实现）
 ```
 
 ## 当前状态（2026-12-26）
-- **三平台构建全绿**：`Nightly` prerelease 由 Actions 自动发布，产物
-  `fmeow-gpui-linux` / `fmeow-gpui-macos` / `fmeow-gpui-windows` 齐全。
+- **构建全绿（Linux + Windows；macOS runner 排队时发布容错跳过）**：`Nightly`
+  prerelease 由 Actions 自动发布，产物随当次成功平台而定。
 - 一次原子提交 `1af455eb` 落库全部 18 个文件（blob SHA 逐一校验）+ 删除 5 个过渡模块；
-  五轮编译修复收敛（194 → 48 → 1 → 6 → 5 → 0）。
+  七轮编译修复收敛（194 → 48 → 1 → 6 → 5 → 0 → 6 → 5 → 3 → 0）。
 - 功能批次：
   - A（`8cab54d6`）：日志暂停/清空、系统代理落地 OS（Windows 注册表 / Linux
     gsettings / macOS networksetup，`process::set_system_proxy`）
@@ -44,12 +44,18 @@ gpui/                    # 新前端（当前实现）
     键入、Tab/Enter/Esc、`POST /api/subscriptions`），ADD 按钮已接通
   - C（`d37d2565`）：仪表盘编辑模式——`SLOTS` 注册表（14 槽位）、编辑态卡片
     角标移除、「添加卡片」入口、右侧槽位表弹层（开关各槽位）
+  - D/E/F（`af8bab38` → `82b7b121`）：设置持久化（`GET/PUT /storage/fmeow`，
+    启动加载、变更即存：主题/纯黑/种子/槽位/日志级别）；订阅**编辑与删除**
+    （对话框预填 + `DELETE /api/subscriptions/{name}`，卡片新增编辑/删除按钮）；
+    槽位**排序**（槽位表内上移/下移，`effective_order` 驱动网格）
 - 待办（按优先级）：
-  - 配置编辑器与预览（profiles/edit、preview、custom/*）
-  - 工具页其余子页（access/backup/developer/hotkey/navigation/font 等）
-  - 仪表盘槽位拖拽排序（目前支持显隐，未做重排）
-  - 对话框的 IME/中文输入（当前行编辑器仅 ASCII，URL 足够）
-  - 主题/常规设置的持久化（Meow `/storage/{key}`）
+  - 配置预览页（profiles/preview：展示订阅贡献的节点/分组——需要把
+    `/providers/proxies/{name}` 拉进快照）
+  - 工具页其余子页（access/backup/developer/hotkey/navigation/font 等——多数
+    需要内核配置文件编辑面，Meow REST 未暴露）
+  - 对话框的 IME/中文输入（当前行编辑器仅 ASCII，URL 足够；中文需接
+    gpui InputHandler/组合输入）
+  - 槽位拖拽排序的拖拽形态（现为上移/下移按钮）
 
 ## 像素级还原的锚点（已从 Flutter 源码采集）
 - `DashboardCorner`: desktopCard 32 / mobileCard 34 / block 20 / mobileBlock 22 / tab 16 / tableHeader 12 / badge 14
