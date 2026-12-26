@@ -115,7 +115,7 @@ fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mu
                 theme::BUTTON_COMPACT,
                 cx,
                 move |view, cx| {
-                    view.send(Command::RemoveSubscription(name));
+                    view.send(Command::RemoveSubscription(name.clone()));
                     cx.notify();
                 },
             )
@@ -130,7 +130,7 @@ fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mu
                 theme::BUTTON_COMPACT,
                 cx,
                 move |view, cx| {
-                    view.send(Command::RefreshSubscription(name));
+                    view.send(Command::RefreshSubscription(name.clone()));
                     cx.notify();
                 },
             )

@@ -335,10 +335,19 @@ impl AppShell {
             .map(|value| value as u32)
             .unwrap_or(theme::SEEDS[0]);
         if let Some(serde_json::Value::Array(slots)) = settings.get("hidden_slots") {
-            self.hidden_slots = slots.iter().filter_map(serde_json::Value::as_str).collect();
+            self.hidden_slots = slots
+                .iter()
+                .filter_map(|value| value.as_str())
+                // The slot keys are static; leak the handful of small strings.
+                .map(|text| -> &'static str { Box::leak(text.to_string().into_boxed_str()) })
+                .collect();
         }
         if let Some(serde_json::Value::Array(order)) = settings.get("slot_order") {
-            self.slot_order = order.iter().filter_map(serde_json::Value::as_str).collect();
+            self.slot_order = order
+                .iter()
+                .filter_map(|value| value.as_str())
+                .map(|text| -> &'static str { Box::leak(text.to_string().into_boxed_str()) })
+                .collect();
         }
         self.log_filter = match settings.get("log_filter").and_then(serde_json::Value::as_str) {
             Some("debug") => "debug",
