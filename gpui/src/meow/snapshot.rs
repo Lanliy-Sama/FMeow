@@ -177,4 +177,10 @@ pub enum Command {
     FlushDns,
     RefreshSubscription(String),
     RefreshAll,
+    /// `POST /api/subscriptions {name, url}` — add a subscription.
+    AddSubscription { name: String, url: String },
+    /// The app's system-proxy switch, applied to the OS settings.
+    SetSystemProxy(bool),
+    /// Drop every buffered log line.
+    ClearLogs,
 }

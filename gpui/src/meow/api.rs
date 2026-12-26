@@ -220,6 +220,18 @@ impl MeowApi {
         Ok(())
     }
 
+    /// `POST /api/subscriptions` — add a subscription and apply it.
+    pub async fn add_subscription(&self, name: &str, url: &str) -> Result<()> {
+        self.client
+            .send(
+                reqwest::Method::POST,
+                "api/subscriptions",
+                json!({ "name": name, "url": url }),
+            )
+            .await?;
+        Ok(())
+    }
+
     /// `GET /group/{name}/delay` — batch probe of a group's members;
     /// `{ "member": delay }` for those that passed.
     pub async fn group_delay(&self, name: &str, url: &str, timeout_ms: u32) -> Result<Value> {

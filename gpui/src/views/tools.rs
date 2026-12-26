@@ -278,6 +278,7 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyEl
     ];
     let app = vec![switch_row("tools-system-proxy", icons::SHUFFLE, "系统代理", on_text(shell.system_proxy), shell.system_proxy, &theme, cx, |view, cx| {
         view.system_proxy = !view.system_proxy;
+        view.send(Command::SetSystemProxy(view.system_proxy));
         cx.notify();
     })];
     body(

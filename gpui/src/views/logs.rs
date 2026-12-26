@@ -5,10 +5,44 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled};
 
 use crate::app::{AppShell, Frame};
-use crate::meow::snapshot::LogLine;
+use crate::icons;
+use crate::meow::snapshot::{Command, LogLine};
 use crate::theme::{self, AppTextStyle, Theme};
 use crate::ui;
 
+/// The bar's actions: pause the stream, and drop what is buffered.
+pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
+    let theme = shell.theme;
+    let paused = shell.logs_paused;
+    vec![
+        ui::icon_button(
+            "logs-pause",
+            if paused { icons::PLAY } else { icons::PAUSE },
+            if paused { theme.primary() } else { theme.text_secondary() },
+            theme.sidebar_hover(),
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.logs_paused = !view.logs_paused;
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button(
+            "logs-clear",
+            icons::DELETE,
+            theme.text_secondary(),
+            theme.sidebar_hover(),
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.send(Command::ClearLogs);
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+    ]
+}
 
 /// `LogLevel` in the filter's order; `all` shows every line.
 const LEVELS: [(&str, &str); 5] = [

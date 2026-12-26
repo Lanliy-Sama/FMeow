@@ -811,6 +811,7 @@ fn takeover_tile(shell: &AppShell, density: Density, system_proxy: bool, cx: &mu
         .on_click(cx.listener(move |view, _event, _window, cx| {
             if system_proxy {
                 view.system_proxy = !view.system_proxy;
+                view.send(Command::SetSystemProxy(view.system_proxy));
             } else {
                 view.send(Command::SetTun(!view.snapshot.tun));
             }

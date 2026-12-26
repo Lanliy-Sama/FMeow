@@ -386,6 +386,19 @@ impl Runtime {
                 self.force = true;
                 return;
             }
+            Command::AddSubscription { name, url } => api.add_subscription(&name, &url).await,
+            Command::SetSystemProxy(value) => {
+                super::process::set_system_proxy(value, self.snap.mixed_port);
+                Ok(())
+            }
+            Command::ClearLogs => {
+                match self.logs.lock() {
+                    Ok(mut buffer) => buffer.clear(),
+                    Err(poisoned) => poisoned.into_inner().clear(),
+                }
+                self.snap.logs.clear();
+                Ok(())
+            }
             Command::Start => {
                 if self.child.is_none() {
                     self.launch();

@@ -247,11 +247,15 @@ impl ToolsPage {
 }
 
 impl AppShell {
-    fn apply(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
+    fn apply(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
         if snapshot.connected && !self.snapshot.connected {
             self.connected_at = Some(std::time::Instant::now());
         } else if !snapshot.connected {
             self.connected_at = None;
+        }
+        if self.logs_paused {
+            // Frozen while paused: keep what is on screen.
+            snapshot.logs = std::mem::take(&mut self.snapshot.logs);
         }
         self.snapshot = snapshot;
         cx.notify();
@@ -351,7 +355,11 @@ impl gpui::Render for AppShell {
                 views::tools::actions(self, &frame, cx),
             ),
             Page::Resources => (views::resources::render(self, &frame, cx), Page::Resources.title(), Vec::new()),
-            Page::Logs => (views::logs::render(self, &frame, cx), Page::Logs.title(), Vec::new()),
+            Page::Logs => (
+                views::logs::render(self, &frame, cx),
+                Page::Logs.title(),
+                views::logs::actions(self, &frame, cx),
+            ),
         };
         let header = frame.window_header();
 

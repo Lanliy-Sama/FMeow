@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 
 use super::client::Client;
 
@@ -83,16 +83,67 @@ pub fn find_binary() -> Option<PathBuf> {
     None
 }
 
-/// Point the OS proxy stack at Meow's mixed port. Kept behind a call so the
-/// settings page can toggle it like FMeow's system-proxy switch.
-pub async fn enable_system_proxy(endpoint: &str) -> Result<()> {
-    let configs: serde_json::Value = Client::new(endpoint.to_string(), None)?
-        .get("configs")
-        .await?;
-    let port = configs
-        .get("mixed-port")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| anyhow!("mixed-port missing"))?;
-    let _ = port; // platform proxy configuration lands with the settings page
-    Ok(())
+/// Point the OS proxy stack at Meow's mixed port — `networkSettingProvider`
+/// systemProxy, applied per platform, best effort and silent.
+pub fn set_system_proxy(on: bool, port: u16) {
+    let server = format!("127.0.0.1:{port}");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW: u32 = 0x0800_0000;
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+        let enable = if on { "1" } else { "0" };
+        let _ = std::process::Command::new("reg")
+            .args(["add", key, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", enable, "/f"])
+            .creation_flags(NO_WINDOW)
+            .status();
+        if on {
+            let _ = std::process::Command::new("reg")
+                .args(["add", key, "/v", "ProxyServer", "/t", "REG_SZ", "/d", &server, "/f"])
+                .creation_flags(NO_WINDOW)
+                .status();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let service = "Wi-Fi";
+        let _ = std::process::Command::new("networksetup")
+            .args(["-setwebproxy", service, "127.0.0.1", &port.to_string()])
+            .status();
+        let _ = std::process::Command::new("networksetup")
+            .args(["-setsecurewebproxy", service, "127.0.0.1", &port.to_string()])
+            .status();
+        let _ = std::process::Command::new("networksetup")
+            .args(["-setsocksfirewallproxy", service, "127.0.0.1", &port.to_string()])
+            .status();
+        if !on {
+            let _ = std::process::Command::new("networksetup")
+                .args(["-setwebproxystate", service, "off"])
+                .status();
+            let _ = std::process::Command::new("networksetup")
+                .args(["-setsecurewebproxystate", service, "off"])
+                .status();
+            let _ = std::process::Command::new("networksetup")
+                .args(["-setsocksfirewallproxystate", service, "off"])
+                .status();
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let mode = if on { "manual" } else { "none" };
+        let _ = std::process::Command::new("gsettings")
+            .args(["set", "org.gnome.system.proxy", "mode", mode])
+            .status();
+        if on {
+            for scheme in ["http", "https", "socks"] {
+                let _ = std::process::Command::new("gsettings")
+                    .args(["set", &format!("org.gnome.system.proxy.{scheme}"), "host", "127.0.0.1"])
+                    .status();
+                let _ = std::process::Command::new("gsettings")
+                    .args(["set", &format!("org.gnome.system.proxy.{scheme}"), "port", &port.to_string()])
+                    .status();
+            }
+        }
+    }
+    let _ = server;
 }
