@@ -349,7 +349,7 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
                 rows.push(row(heights.control, vec![placed]));
             }
         }
-        let slots: [(&'static str, fn(&AppShell, Density) -> AnyElement); 4] =
+        let slots: [(&'static str, Build); 4] =
             [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)];
         for (key, build) in slots {
             if let Some(placed) = place(key, half, build(shell, density, cx), cx) {
