@@ -28,5 +28,9 @@ flume = "0.11"
 xattr = { path = "vendor/xattr-0.2.3" }
 
 [profile.release]
+# Nightly + Cranelift backend (see .cargo/config.toml): fast compiles, and a
+# speed/size balance — LTO is an LLVM-only feature and stays off here.
+opt-level = 2
+panic = "abort"
 strip = "symbols"
-lto = "thin"
+codegen-backend = "cranelift"

@@ -1,0 +1,3 @@
+# Nightly cargo: allow the per-profile codegen backend (Cranelift).
+[unstable]
+codegen-backend = true
