@@ -224,7 +224,7 @@ jobs:
           exec "$HERE/usr/bin/fmeow-gpui" "$@"
           APPRUN
           chmod 755 AppDir/AppRun
-          curl -fL https://github.com/AppImage/AppImageKit/releases/latest/download/appimagetool-x86_64.AppImage -o appimagetool
+          curl -fL https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool
           chmod 755 appimagetool
           ./appimagetool --appimage-extract-and-run AppDir "dist/fmeow_${VERSION}_amd64.AppImage"
 
