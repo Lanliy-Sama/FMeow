@@ -83,16 +83,50 @@ pub fn find_binary() -> Option<PathBuf> {
     None
 }
 
-/// The kernel's data directory: beside the app, or `MEOW_HOME`.
+/// The kernel's data directory: beside the app when writable (portable
+/// installs), else the OS per-user data directory, or `MEOW_HOME`.
 pub fn default_home() -> PathBuf {
-    std::env::var_os("MEOW_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
-                .unwrap_or_else(std::env::temp_dir)
-        })
+    if let Some(home) = std::env::var_os("MEOW_HOME") {
+        return PathBuf::from(home);
+    }
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.to_path_buf())) {
+        if writable(&exe_dir) {
+            return exe_dir;
+        }
+    }
+    data_dir()
+}
+
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(".fmeow-write-probe");
+    match std::fs::write(&probe, b"") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// The per-user data directory the installer installs fall back to.
+fn data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("APPDATA")
+            .map(|base| PathBuf::from(base).join("fmeow"))
+            .unwrap_or_else(std::env::temp_dir)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs_home().join("Library/Application Support/fmeow")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| dirs_home().join(".local/share"))
+            .join("fmeow")
+    }
 }
 
 /// The kernel's config file: `MEOW_CONFIG`, else `<home>/config.yaml`.
