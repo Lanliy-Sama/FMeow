@@ -68,8 +68,9 @@ jobs:
             linux)   target="x86_64-unknown-linux-gnu";;
           esac
           tag=$(gh api repos/meow-rs/meow-rs/releases --jq '[.[] | select(.prerelease)][0].tag_name')
-          asset=$(gh api repos/meow-rs/meow-rs/releases --jq --arg t "$target" \
-            '[.[] | select(.prerelease)][0].assets[] | select(.name | contains($t)) | select(.name | endswith(".sha256") | not) | .name' | head -1)
+          asset=$(gh api repos/meow-rs/meow-rs/releases --jq \
+            "[.[] | select(.prerelease)][0].assets[] | select(.name | contains(\"$target\")) | select(.name | endswith(\".sha256\") | not) | .name" \
+            | head -1)
           echo "meow kernel: ${tag} / ${asset}"
           curl -fL "https://github.com/meow-rs/meow-rs/releases/download/${tag}/${asset}" -o meow-archive
           case "${{ matrix.platform }}" in
