@@ -21,6 +21,24 @@ use crate::ui;
 /// A slot card, laid out by the dashboard's density.
 type Build = fn(&AppShell, Density, &mut Context<AppShell>) -> AnyElement;
 
+/// The dashboard's slots, in `widgetRegistry` order: key and label.
+pub const SLOTS: [(&'static str, &'static str); 14] = [
+    ("status", "状态"),
+    ("upload", "上传速率"),
+    ("download", "下载速率"),
+    ("mode", "出站"),
+    ("proxy", "系统代理"),
+    ("tun", "TUN"),
+    ("intranet", "内网 IP"),
+    ("service", "服务"),
+    ("profiles", "配置"),
+    ("memory", "内存"),
+    ("connections", "连接"),
+    ("groups", "代理组"),
+    ("stats", "连接统计"),
+    ("summary", "组概览"),
+];
+
 /// The bar's actions: the live status, and the edit toggle.
 pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> Vec<AnyElement> {
     let theme = shell.theme;
@@ -189,7 +207,6 @@ fn mode_of(snap: &Snapshot) -> &'static str {
 
 fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
     let theme = frame.theme;
-    let d = theme.dashboard();
     let heights = theme::RowHeights::of(density, 1.0);
     let gap = theme::card_spacing(frame.mode);
     let grid = theme::dashboard_columns(frame.width) == theme::GRID_COLUMNS;
@@ -213,6 +230,10 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
             .child(child)
             .into_any_element()
     };
+    // Slots the slot sheet has switched off drop out of every row.
+    let place = |key: &'static str, basis: f32, card: AnyElement, cx: &mut Context<AppShell>| -> Option<AnyElement> {
+        slot_frame(key, shell, editing, card, cx).map(|card| slot(basis, card))
+    };
     let row = |height: f32, cards: Vec<AnyElement>| {
         div()
             .flex()
@@ -223,7 +244,6 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
             .children(cards)
             .into_any_element()
     };
-    let dim = |child: AnyElement| dimmed(editing, d.page, child);
 
     let used = heights.top + heights.control + heights.middle + gap * 3.0 + 28.0;
     let viewport = (frame.height - frame.window_header() - theme::PAGE_TOOLBAR_HEIGHT - theme::APP_BAR_CONTENT_GAP).max(0.0);
@@ -243,81 +263,125 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
     let tables = unit * 3.0 + gap * 2.0;
     let groups = unit * 2.0 + gap;
 
-    let slots: [Build; 4] = [intranet_card, service_card, profiles_card, memory_card];
+    let slots: [(&str, Build); 4] =
+        [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)];
     let mut rows: Vec<AnyElement> = Vec::new();
     if grid {
-        rows.push(row(
-            heights.top,
-            vec![
-                slot(span(2), status_card(shell, density, cx)),
-                slot(span(1), dim(speed_card(shell, density, true))),
-                slot(span(1), dim(speed_card(shell, density, false))),
-            ],
-        ));
-        rows.push(row(
-            heights.control,
-            vec![
-                slot(span(2), dim(mode_bar(shell, density, cx))),
-                slot(span(1), dim(takeover_tile(shell, density, true, cx))),
-                slot(span(1), dim(takeover_tile(shell, density, false, cx))),
-            ],
-        ));
-        rows.push(row(
-            heights.middle,
-            slots.iter().map(|build| slot(span(1), dim(build(shell, density, cx)))).collect(),
-        ));
+        let mut top: Vec<AnyElement> = Vec::new();
+        for (key, basis, card) in [
+            ("status", span(2), status_card(shell, density, cx)),
+            ("upload", span(1), speed_card(shell, density, true)),
+            ("download", span(1), speed_card(shell, density, false)),
+        ] {
+            if let Some(placed) = place(key, basis, card, cx) {
+                top.push(placed);
+            }
+        }
+        if !top.is_empty() {
+            rows.push(row(heights.top, top));
+        }
+        let mut control: Vec<AnyElement> = Vec::new();
+        for (key, basis, card) in [
+            ("mode", span(2), mode_bar(shell, density, cx)),
+            ("proxy", span(1), takeover_tile(shell, density, true, cx)),
+            ("tun", span(1), takeover_tile(shell, density, false, cx)),
+        ] {
+            if let Some(placed) = place(key, basis, card, cx) {
+                control.push(placed);
+            }
+        }
+        if !control.is_empty() {
+            rows.push(row(heights.control, control));
+        }
+        let mut middle: Vec<AnyElement> = Vec::new();
+        for (key, build) in slots {
+            if let Some(placed) = place(key, span(1), build(shell, density, cx), cx) {
+                middle.push(placed);
+            }
+        }
+        if !middle.is_empty() {
+            rows.push(row(heights.middle, middle));
+        }
         if viewport >= used + 220.0 {
-            rows.push(takes_rest(vec![
-                slot(tables, dim(connections_table(shell, density))),
-                slot(groups, dim(groups_card(shell, density, cx))),
-            ]));
-        } else if viewport >= used + heights.summary {
-            rows.push(takes_rest(vec![
-                slot(span(2), dim(stats_card(shell, density))),
-                slot(span(2), dim(groups_summary(shell, density))),
-            ]));
+            let mut tables_row: Vec<AnyElement> = Vec::new();
+            if let Some(placed) = place("connections", tables, connections_table(shell, density), cx) {
+                tables_row.push(placed);
+            }
+            if let Some(placed) = place("groups", groups, groups_card(shell, density, cx), cx) {
+                tables_row.push(placed);
+            }
+            if !tables_row.is_empty() {
+                rows.push(takes_rest(tables_row));
+            }
         } else {
-            rows.push(row(
-                heights.summary,
-                vec![
-                    slot(span(2), dim(stats_card(shell, density))),
-                    slot(span(2), dim(groups_summary(shell, density))),
-                ],
-            ));
+            let mut summary: Vec<AnyElement> = Vec::new();
+            for (key, build) in [("stats", stats_card), ("summary", groups_summary)] {
+                if let Some(placed) = place(key, span(2), build(shell, density), cx) {
+                    summary.push(placed);
+                }
+            }
+            if !summary.is_empty() {
+                if viewport >= used + heights.summary {
+                    rows.push(takes_rest(summary));
+                } else {
+                    rows.push(row(heights.summary, summary));
+                }
+            }
         }
     } else {
-        rows.push(row(heights.top, vec![slot(flow, status_card(shell, density, cx))]));
-        rows.push(row(
-            heights.top,
-            vec![
-                slot(half, dim(speed_card(shell, density, true))),
-                slot(half, dim(speed_card(shell, density, false))),
-            ],
-        ));
-        rows.push(row(heights.control, vec![slot(flow, dim(mode_bar(shell, density, cx)))]));
-        rows.push(row(
-            heights.control,
-            vec![
-                slot(half, dim(takeover_tile(shell, density, true, cx))),
-                slot(half, dim(takeover_tile(shell, density, false, cx))),
-            ],
-        ));
-        rows.push(row(
-            heights.middle,
-            vec![
-                slot(half, dim(intranet_card(shell, density, cx))),
-                slot(half, dim(service_card(shell, density, cx))),
-            ],
-        ));
-        rows.push(row(
-            heights.middle,
-            vec![
-                slot(half, dim(profiles_card(shell, density, cx))),
-                slot(half, dim(memory_card(shell, density, cx))),
-            ],
-        ));
-        rows.push(row(260.0, vec![slot(flow, dim(connections_table(shell, density)))]));
-        rows.push(row(260.0, vec![slot(flow, dim(groups_card(shell, density, cx)))]));
+        for (key, basis, card) in [
+            ("status", flow, status_card(shell, density, cx)),
+            ("upload", half, speed_card(shell, density, true)),
+            ("download", half, speed_card(shell, density, false)),
+        ] {
+            if let Some(placed) = place(key, basis, card, cx) {
+                rows.push(row(heights.top, vec![placed]));
+            }
+        }
+        for (key, basis, card) in [
+            ("mode", flow, mode_bar(shell, density, cx)),
+            ("proxy", half, takeover_tile(shell, density, true, cx)),
+            ("tun", half, takeover_tile(shell, density, false, cx)),
+        ] {
+            if let Some(placed) = place(key, basis, card, cx) {
+                rows.push(row(heights.control, vec![placed]));
+            }
+        }
+        for (key, build) in [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)] {
+            if let Some(placed) = place(key, half, build(shell, density, cx), cx) {
+                rows.push(row(heights.middle, vec![placed]));
+            }
+        }
+        if let Some(placed) = place("connections", flow, connections_table(shell, density), cx) {
+            rows.push(row(260.0, vec![placed]));
+        }
+        if let Some(placed) = place("groups", flow, groups_card(shell, density, cx), cx) {
+            rows.push(row(260.0, vec![placed]));
+        }
+    }
+    if editing {
+        rows.push(
+            div()
+                .id("dashboard-add-slot")
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(px(6.0))
+                .h(px(52.0))
+                .w(px(width))
+                .rounded(px(theme::dash_corner::BLOCK))
+                .border_1()
+                .border_color(theme.outline_variant())
+                .cursor_pointer()
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.slot_sheet = true;
+                    cx.notify();
+                }))
+                .child(icons::icon(icons::ADD, 16.0, theme.text_secondary()))
+                .child(ui::line("添加卡片", AppTextStyle::Subheadline, true, theme.text_secondary()))
+                .into_any_element(),
+        );
     }
     div()
         .flex()
@@ -333,18 +397,46 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
         .into_any_element()
 }
 
-/// `_Dimmed` — a page-colored fill over the card while an edit is under way.
-fn dimmed(dimmed: bool, page: Hsla, child: impl IntoElement) -> AnyElement {
-    div()
+/// A slot of the dashboard: switched-off slots drop out, and while an edit is
+/// under way every card carries a remove button in its corner.
+fn slot_frame(key: &'static str, shell: &AppShell, editing: bool, child: AnyElement, cx: &mut Context<AppShell>) -> Option<AnyElement> {
+    if shell.hidden_slots.contains(key) {
+        return None;
+    }
+    let theme = shell.theme;
+    let mut frame = div()
         .relative()
-        .size_full()
         .flex()
         .flex_col()
-        .child(child)
-        .when(dimmed, |this| {
-            this.child(div().absolute().size_full().bg(page).opacity(theme::DIM_ALPHA))
-        })
-        .into_any_element()
+        .size_full()
+        .min_w(px(0.0))
+        .min_h(px(0.0))
+        .child(child);
+    if editing {
+        let index = SLOTS.iter().position(|(name, _)| *name == key).unwrap_or(0);
+        frame = frame.child(
+            div()
+                .id(("slot-remove", index))
+                .absolute()
+                .top(px(8.0))
+                .right(px(8.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(24.0))
+                .rounded_full()
+                .bg(theme.card())
+                .shadow(ui::shadows(&theme, ui::Shadow::Mark))
+                .cursor_pointer()
+                .on_click(cx.listener(move |view, _event, _window, cx| {
+                    view.hidden_slots.insert(key);
+                    view.slot_sheet = false;
+                    cx.notify();
+                }))
+                .child(icons::icon(icons::CLOSE, 14.0, theme.text_secondary())),
+        );
+    }
+    Some(frame.into_any_element())
 }
 
 // ---- the phone's list -----------------------------------------------------
@@ -353,6 +445,26 @@ fn phone(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElem
     let gap = theme::card_spacing(frame.mode);
     let side = theme::dashboard_mobile_side(frame.width);
     let mobile = Density::Mobile;
+    let show = |key: &'static str, card: AnyElement| {
+        if shell.hidden_slots.contains(key) {
+            None
+        } else {
+            Some(card)
+        }
+    };
+    let speeds = !shell.hidden_slots.contains("upload") || !shell.hidden_slots.contains("download");
+    let mut cards: Vec<Option<AnyElement>> = Vec::new();
+    cards.push(show("status", status_card(shell, mobile, cx)));
+    if speeds {
+        cards.push(Some(speed_pair_card(shell)));
+    }
+    cards.push(show("mode", mode_bar(shell, mobile, cx)));
+    cards.push(show("proxy", takeover_tile(shell, mobile, true, cx)));
+    cards.push(show("tun", takeover_tile(shell, mobile, false, cx)));
+    cards.push(show("intranet", intranet_card(shell, mobile, cx)));
+    cards.push(show("profiles", profiles_card(shell, mobile, cx)));
+    cards.push(show("summary", groups_summary(shell, mobile)));
+    cards.push(show("stats", stats_card(shell, mobile)));
     div()
         .flex()
         .flex_col()
@@ -361,15 +473,7 @@ fn phone(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElem
         .pr(px(side))
         .pt(px(4.0))
         .pb(px(16.0))
-        .child(status_card(shell, mobile, cx))
-        .child(speed_pair_card(shell))
-        .child(mode_bar(shell, mobile, cx))
-        .child(takeover_tile(shell, mobile, true, cx))
-        .child(takeover_tile(shell, mobile, false, cx))
-        .child(intranet_card(shell, mobile, cx))
-        .child(profiles_card(shell, mobile, cx))
-        .child(groups_summary(shell, mobile))
-        .child(stats_card(shell, mobile))
+        .children(cards.into_iter().flatten())
         .into_any_element()
 }
 

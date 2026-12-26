@@ -565,6 +565,85 @@ impl AppShell {
             )
             .into_any_element()
     }
+
+    /// `slot_sheet.dart` — every dashboard slot with its switch, over a dim.
+    fn slot_sheet(&self, frame: &Frame, cx: &mut Context<Self>) -> AnyElement {
+        let theme = &frame.theme;
+        let secondary = theme.text_secondary();
+        let rows: Vec<AnyElement> = crate::views::dashboard::SLOTS
+            .iter()
+            .enumerate()
+            .map(|(index, (key, name))| {
+                let shown = !self.hidden_slots.contains(key);
+                let key = *key;
+                div()
+                    .id(("slot-row", index))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .min_h(px(52.0))
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(theme.sidebar_hover()))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        if !view.hidden_slots.remove(key) {
+                            view.hidden_slots.insert(key);
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().flex_1().min_w(px(0.0)).child(ui::line(*name, AppTextStyle::Subheadline, false, theme.text())))
+                    .child(ui::line(if shown { "显示" } else { "已隐藏" }, AppTextStyle::Caption1, false, secondary))
+                    .child(ui::switch(theme, shown))
+                    .into_any_element()
+            })
+            .collect();
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_end()
+            .bg(rgba(0x00000066))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(340.0))
+                    .h_full()
+                    .max_h(px(560.0))
+                    .my(px(24.0))
+                    .mr(px(24.0))
+                    .p(px(20.0))
+                    .gap(px(6.0))
+                    .rounded(px(theme::corner::XXL))
+                    .bg(theme.card())
+                    .shadow(ui::shadows(theme, ui::Shadow::E2))
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .h(px(40.0))
+                            .child(ui::line("仪表盘卡片", AppTextStyle::PageTitle, false, theme.text()))
+                            .child(ui::spacer())
+                            .child(ui::icon_button(
+                                "slot-sheet-done",
+                                icons::CHECK,
+                                theme.text_secondary(),
+                                theme.sidebar_hover(),
+                                theme::BUTTON_COMPACT,
+                                cx,
+                                |view, cx| {
+                                    view.slot_sheet = false;
+                                    cx.notify();
+                                },
+                            )),
+                    )
+                    .child(div().flex_1().min_h(px(0.0)).overflow_y_scroll().children(rows)),
+            )
+            .into_any_element()
+    }
 }
 
 /// One line editor of the dialog: a caption label over the value, underlined
