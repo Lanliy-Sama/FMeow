@@ -74,7 +74,7 @@ jobs:
           echo "meow kernel: ${tag} / ${asset}"
           curl -fL "https://github.com/meow-rs/meow-rs/releases/download/${tag}/${asset}" -o meow-archive
           case "${{ matrix.platform }}" in
-            windows) tar -xf meow-archive -C scratch;;
+            windows) /c/Windows/System32/tar.exe -xf meow-archive -C scratch;;
             macos)   tar -xzf meow-archive -C scratch;;
             linux)   unzip -o meow-archive -d scratch 2>/dev/null || tar -xzf meow-archive -C scratch;;
           esac
@@ -153,6 +153,7 @@ jobs:
         shell: bash
         run: |
           VERSION=$(grep -m1 '^version' gpui/Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist
           # Debian package
           mkdir -p deb/DEBIAN deb/usr/bin deb/usr/share/applications deb/usr/share/icons/hicolor/256x256/apps
           cp package/fmeow-gpui package/meow deb/usr/bin/
@@ -177,7 +178,7 @@ jobs:
           Icon=fmeow
           Categories=Network;
           EOF
-          dpkg-deb --build deb "dist/fmeow_${VERSION}_amd64.deb"
+          dpkg-deb --build --root-owner-group deb "dist/fmeow_${VERSION}_amd64.deb"
           # RPM package
           mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
           cat > rpmbuild/SPECS/fmeow.spec <<EOF
