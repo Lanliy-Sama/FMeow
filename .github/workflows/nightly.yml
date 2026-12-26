@@ -114,6 +114,7 @@ jobs:
           EOF
           mkdir -p dist
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" installer.iss
+          (cd package && zip -qr ../dist/FMeow-portable-${VERSION}-windows.zip .)
 
       - name: Package (macos)
         if: matrix.platform == 'macos'
@@ -233,8 +234,12 @@ jobs:
         with:
           name: fmeow-${{ matrix.platform }}
           path: |
-            dist/*
-            package/fmeow-gpui*
+            dist/FMeow-setup-*
+            dist/FMeow-portable-*
+            dist/FMeow-*-macos.dmg
+            dist/fmeow_*_amd64.deb
+            dist/*.rpm
+            dist/*.AppImage
           if-no-files-found: error
 
   nightly:
