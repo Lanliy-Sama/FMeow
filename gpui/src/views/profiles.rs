@@ -6,7 +6,7 @@ use gpui::{
     div, px, AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
 };
 
-use crate::app::{AppShell, Frame};
+use crate::app::{AddDialog, AppShell, Frame};
 use crate::icons;
 use crate::meow::snapshot::{Command, Subscription};
 use crate::theme::{self, AppTextStyle, SurfaceLevel, Theme};
@@ -32,8 +32,19 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> 
             },
         )
         .into_any_element(),
-        ui::icon_button("profiles-add", icons::ADD, color, hover, theme::BUTTON_BAR, cx, |_, cx| cx.notify())
-            .into_any_element(),
+        ui::icon_button(
+            "profiles-add",
+            icons::ADD,
+            color,
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.dialog = Some(AddDialog::new(cx));
+                cx.notify();
+            },
+        )
+        .into_any_element(),
     ]
 }
 

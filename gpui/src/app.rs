@@ -9,16 +9,16 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, point, px, size, AnyElement, App, Application, AppContext, Bounds, Context,
-    InteractiveElement, IntoElement, ParentElement, ScrollHandle, StatefulInteractiveElement,
-    Styled, Task, Timer, TitlebarOptions, Window, WindowAppearance, WindowBounds,
-    WindowControlArea, WindowDecorations, WindowOptions,
+    div, point, px, rgba, size, AnyElement, App, Application, AppContext, Bounds, Context,
+    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, ScrollHandle,
+    Stateful, StatefulInteractiveElement, Styled, Task, Timer, TitlebarOptions, Window,
+    WindowAppearance, WindowBounds, WindowControlArea, WindowDecorations, WindowOptions,
 };
 
 use crate::icons::{self, Glyph};
 use crate::meow::runtime::{self, Handle};
 use crate::meow::snapshot::{Command, Snapshot};
-use crate::theme::{self, AppTextStyle, Theme, Typo, ViewMode};
+use crate::theme::{self, AppTextStyle, SurfaceLevel, Theme, Typo, ViewMode};
 use crate::ui;
 use crate::views;
 
@@ -163,6 +163,30 @@ impl Frame {
     }
 }
 
+/// The add-subscription dialog (`profiles/add.dart`): two line editors driven
+/// by key events — a profile's name and URL are ASCII, so no IME is needed.
+#[derive(Clone)]
+pub struct AddDialog {
+    pub name: String,
+    pub url: String,
+    /// 0 edits the name, 1 the URL.
+    pub field: usize,
+    pub name_focus: FocusHandle,
+    pub url_focus: FocusHandle,
+}
+
+impl AddDialog {
+    pub fn new(cx: &Context<AppShell>) -> Self {
+        Self {
+            name: String::new(),
+            url: String::new(),
+            field: 0,
+            name_focus: cx.focus_handle(),
+            url_focus: cx.focus_handle(),
+        }
+    }
+}
+
 pub struct AppShell {
     pub handle: Handle,
     pub snapshot: Snapshot,
@@ -190,6 +214,12 @@ pub struct AppShell {
     /// `networkSettingProvider.systemProxy` — the app's own switch.
     pub system_proxy: bool,
     pub editing: bool,
+    /// The open add-subscription dialog, if any.
+    pub dialog: Option<AddDialog>,
+    /// The dashboard slots that are switched off (`widgetRegistry`).
+    pub hidden_slots: HashSet<&'static str>,
+    /// Whether the dashboard's slot sheet is open.
+    pub slot_sheet: bool,
     /// When the kernel was last seen — the status card's run time.
     pub connected_at: Option<std::time::Instant>,
     pub scroll: ScrollHandle,
@@ -235,6 +265,9 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         tools_page: None,
         system_proxy: false,
         editing: false,
+        dialog: None,
+        hidden_slots: HashSet::new(),
+        slot_sheet: false,
         connected_at: None,
         scroll: ScrollHandle::new(),
         _pump: pump,
@@ -270,8 +303,21 @@ impl AppShell {
             self.page = page;
             self.tools_page = None;
             self.editing = false;
+            self.dialog = None;
+            self.slot_sheet = false;
             cx.notify();
         }
+    }
+
+    /// `profiles/add.dart`'s confirm: a name and URL must both be present.
+    pub fn confirm_add(&mut self) {
+        let Some(dialog) = self.dialog.as_ref() else { return };
+        let (name, url) = (dialog.name.trim().to_string(), dialog.url.trim().to_string());
+        if name.is_empty() || url.is_empty() {
+            return;
+        }
+        self.send(Command::AddSubscription { name, url });
+        self.dialog = None;
     }
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
@@ -391,8 +437,168 @@ impl gpui::Render for AppShell {
         if header > 0.0 {
             root = root.child(window_header(&frame));
         }
+        if let Some(dialog) = self.dialog.clone() {
+            root = root.child(self.add_dialog(&dialog, &frame, window, cx));
+        }
+        if self.slot_sheet {
+            root = root.child(self.slot_sheet(&frame, cx));
+        }
         root
     }
+}
+
+impl AppShell {
+    /// The modal for adding a subscription: a dimmed plate over a 420 card
+    /// with the name and URL line editors, and the cancel/confirm row.
+    fn add_dialog(&self, dialog: &AddDialog, frame: &Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = &frame.theme;
+        let secondary = theme.text_secondary();
+        match dialog.field {
+            0 => dialog.name_focus.focus(window),
+            _ => dialog.url_focus.focus(window),
+        }
+        let on_key = |view: &mut AppShell, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<AppShell>| {
+            let Some(dialog) = view.dialog.as_mut() else { return };
+            let key = event.keystroke.key.as_str();
+            let target = if dialog.field == 0 { &mut dialog.name } else { &mut dialog.url };
+            match key {
+                "backspace" => {
+                    target.pop();
+                }
+                "enter" => {
+                    if dialog.field == 0 {
+                        dialog.field = 1;
+                    } else {
+                        view.confirm_add();
+                    }
+                }
+                "escape" => view.dialog = None,
+                "tab" => dialog.field = 1 - dialog.field,
+                _ => {
+                    if let Some(text) = event.keystroke.key_char.as_deref() {
+                        for ch in text.chars().filter(|ch| !ch.is_control()) {
+                            target.push(ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+        };
+        let name_field = dialog_field(
+            "dialog-name",
+            "名称",
+            "我的订阅",
+            &dialog.name,
+            dialog.field == 0,
+            &dialog.name_focus,
+            theme,
+            cx,
+            on_key,
+        );
+        let url_field = dialog_field(
+            "dialog-url",
+            "订阅链接",
+            "https://example.com/sub?token=…",
+            &dialog.url,
+            dialog.field == 1,
+            &dialog.url_focus,
+            theme,
+            cx,
+            on_key,
+        );
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(0x00000066))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(420.0))
+                    .p(px(24.0))
+                    .gap(px(18.0))
+                    .rounded(px(theme::corner::XXL))
+                    .bg(theme.card())
+                    .shadow(ui::shadows(theme, ui::Shadow::E2))
+                    .child(ui::line("添加配置", AppTextStyle::PageTitle, false, theme.text()))
+                    .child(ui::line("内核会拉取链接并立即生效", AppTextStyle::Footnote, false, secondary))
+                    .child(name_field)
+                    .child(url_field)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .justify_end()
+                            .gap(px(8.0))
+                            .child(ui::button(
+                                "dialog-cancel",
+                                "取消".to_string(),
+                                None,
+                                theme.block(),
+                                theme.text(),
+                                theme.ink_over(SurfaceLevel::Block.color(&theme.scheme)),
+                                theme::BUTTON_SECTION,
+                                cx,
+                                |view, cx| {
+                                    view.dialog = None;
+                                    cx.notify();
+                                },
+                            ))
+                            .child(ui::button(
+                                "dialog-confirm",
+                                "添加".to_string(),
+                                None,
+                                theme.primary(),
+                                theme.on_primary(),
+                                theme.ink_over(theme.scheme.primary),
+                                theme::BUTTON_SECTION,
+                                cx,
+                                |view, cx| {
+                                    view.confirm_add();
+                                    cx.notify();
+                                },
+                            )),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+/// One line editor of the dialog: a caption label over the value, underlined
+/// in the focus color, keyed through `on_key`.
+fn dialog_field(
+    id: &'static str,
+    label: &'static str,
+    placeholder: &'static str,
+    value: &str,
+    focused: bool,
+    handle: &FocusHandle,
+    theme: &Theme,
+    cx: &mut Context<AppShell>,
+    on_key: impl Fn(&mut AppShell, &KeyDownEvent, &mut Window, &mut Context<AppShell>) + Copy + 'static,
+) -> Stateful<Div> {
+    let ink = if focused { theme.primary() } else { theme.outline_variant() };
+    let (content, color) = if value.is_empty() {
+        (placeholder.to_string(), theme.text_secondary())
+    } else {
+        (value.to_string(), theme.text())
+    };
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .gap(px(4.0))
+        .min_h(px(56.0))
+        .justify_center()
+        .border_b_1()
+        .border_color(ink)
+        .track_focus(handle)
+        .on_key_down(cx.listener(on_key))
+        .child(ui::line(label, AppTextStyle::Caption1, false, theme.text_secondary()))
+        .child(ui::line(content, AppTextStyle::Subheadline, false, color))
 }
 
 /// The 32 tall strip over everything: a drag area with the caption buttons
