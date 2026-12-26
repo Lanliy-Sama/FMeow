@@ -134,7 +134,21 @@ impl Runtime {
 
     fn failed(&mut self, error: anyhow::Error) {
         self.snap.connected = false;
-        self.snap.error = Some(error.to_string().chars().take(160).collect());
+        self.snap.error = Some(self.startup_message(error));
+    }
+
+    /// A probe failed while down. While the kernel we launched is still
+    /// coming up, say so instead of surfacing the raw connect error; once
+    /// the process is gone, show what actually happened.
+    fn startup_message(&self, error: anyhow::Error) -> String {
+        let alive = match self.child.as_ref() {
+            Some(child) => matches!(child.try_wait(), Ok(None)),
+            None => false,
+        };
+        if alive {
+            return "内核启动中…".to_string();
+        }
+        error.to_string().chars().take(160).collect()
     }
 
     fn publish(&self) {
@@ -155,7 +169,7 @@ impl Runtime {
                 }
                 Err(error) => {
                     self.snap.connected = false;
-                    let message: String = error.to_string().chars().take(160).collect();
+                    let message = self.startup_message(error);
                     if self.snap.error.as_deref() != Some(message.as_str()) {
                         self.snap.error = Some(message);
                         self.publish();
@@ -487,7 +501,13 @@ impl Runtime {
             self.snap.error = Some(error.to_string().chars().take(160).collect());
             return;
         }
-        let launched = std::process::Command::new(binary)
+        let mut command = std::process::Command::new(binary);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let launched = command
             .arg("-f")
             .arg(config)
             .arg("-d")
