@@ -554,7 +554,7 @@ impl gpui::Render for AppShell {
             .pt(px(header))
             .child(
                 ui::page(title, page, actions, &theme, frame.width).with_animation(
-                    ("page-fade", page.index()),
+                    ("page-fade", self.page.index()),
                     Animation::new(Duration::from_millis(160)),
                     |page, delta| page.opacity(0.55 + 0.45 * delta),
                 ),
