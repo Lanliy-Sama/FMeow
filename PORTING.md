@@ -33,21 +33,23 @@ gpui/                    # 新前端（当前实现）
 ```
 
 ## 当前状态（2026-12-26）
-- **构建全绿（Linux + Windows）**：`Nightly` prerelease 已由 Actions 自动发布
-  （tag 指向 `784b7f3e`），产物 `fmeow-gpui-linux` / `fmeow-gpui-windows`。
+- **三平台构建全绿**：`Nightly` prerelease 由 Actions 自动发布，产物
+  `fmeow-gpui-linux` / `fmeow-gpui-macos` / `fmeow-gpui-windows` 齐全。
 - 一次原子提交 `1af455eb` 落库全部 18 个文件（blob SHA 逐一校验）+ 删除 5 个过渡模块；
-  三轮编译修复 `ecf76e2c` → `9b77069d` → `784b7f3e`。
-- 发布 job 已容错：`if: !cancelled()` + 无产物时拒绝发空 Release；macOS runner 排队
-  被取消时不阻塞其余平台的发布（若 macOS 补跑成功则三平台齐全）。
-- 无本地工具链：编译全靠 GitHub Actions；修复走「读错误日志 → 归类 → 改源 → Git Data API
-  原子提交」的循环（首轮 194 错、二轮 48 错、三轮 1 错、四轮 0 错）。
+  五轮编译修复收敛（194 → 48 → 1 → 6 → 5 → 0）。
+- 功能批次：
+  - A（`8cab54d6`）：日志暂停/清空、系统代理落地 OS（Windows 注册表 / Linux
+    gsettings / macOS networksetup，`process::set_system_proxy`）
+  - B（`36f10268`）：订阅添加对话框——名称/URL 两个 ASCII 行编辑器（`key_char`
+    键入、Tab/Enter/Esc、`POST /api/subscriptions`），ADD 按钮已接通
+  - C（`d37d2565`）：仪表盘编辑模式——`SLOTS` 注册表（14 槽位）、编辑态卡片
+    角标移除、「添加卡片」入口、右侧槽位表弹层（开关各槽位）
 - 待办（按优先级）：
-  - 添加/编辑订阅的文本输入对话框（GPUI 输入框）
-  - 仪表盘编辑模式的拖拽与槽位表（`edit.dart` / `slot_sheet.dart`）
-  - 系统代理开关落地到 OS（`process.rs::enable_system_proxy` 目前是占位）
-  - 日志暂停/清空、按来源筛选
-  - 工具页其余子页（access/backup/developer/hotkey/navigation/font 等）
   - 配置编辑器与预览（profiles/edit、preview、custom/*）
+  - 工具页其余子页（access/backup/developer/hotkey/navigation/font 等）
+  - 仪表盘槽位拖拽排序（目前支持显隐，未做重排）
+  - 对话框的 IME/中文输入（当前行编辑器仅 ASCII，URL 足够）
+  - 主题/常规设置的持久化（Meow `/storage/{key}`）
 
 ## 像素级还原的锚点（已从 Flutter 源码采集）
 - `DashboardCorner`: desktopCard 32 / mobileCard 34 / block 20 / mobileBlock 22 / tab 16 / tableHeader 12 / badge 14
