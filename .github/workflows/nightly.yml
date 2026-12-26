@@ -181,6 +181,7 @@ jobs:
           dpkg-deb --build --root-owner-group deb "dist/fmeow_${VERSION}_amd64.deb"
           # RPM package
           mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          ROOT=$(pwd)
           cat > rpmbuild/SPECS/fmeow.spec <<EOF
           Name:           fmeow
           Version:        ${VERSION}
@@ -194,12 +195,12 @@ jobs:
 
           %install
           mkdir -p %{buildroot}%{_bindir}
-          install -m 755 package/fmeow-gpui %{buildroot}%{_bindir}/fmeow-gpui
-          install -m 755 package/meow %{buildroot}%{_bindir}/meow
+          install -m 755 ${ROOT}/package/fmeow-gpui %{buildroot}%{_bindir}/fmeow-gpui
+          install -m 755 ${ROOT}/package/meow %{buildroot}%{_bindir}/meow
           mkdir -p %{buildroot}%{_datadir}/applications
-          install -m 644 deb/usr/share/applications/fmeow.desktop %{buildroot}%{_datadir}/applications/fmeow.desktop
+          install -m 644 ${ROOT}/deb/usr/share/applications/fmeow.desktop %{buildroot}%{_datadir}/applications/fmeow.desktop
           mkdir -p %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
-          install -m 644 assets/images/icon.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/fmeow.png
+          install -m 644 ${ROOT}/assets/images/icon.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/fmeow.png
 
           %files
           %{_bindir}/fmeow-gpui
