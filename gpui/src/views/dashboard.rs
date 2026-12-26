@@ -562,8 +562,15 @@ fn status_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -
         .child(icons::icon(icons::STATUS, 18.0, theme.text_secondary()))
         .child(ui::line("状态", title_style, true, title_color))
         .child(ui::chip(if running { "运行中" } else { "未运行" }, chip_bg, chip_fg, running, false));
-    let address = if running { "出口地址" } else { "未连接内核" };
-    let address_color = if running { theme.text() } else { theme.text_secondary() };
+    // What the figure shows: the exit label when up, else the kernel's own
+    // complaint so a cold start explains itself.
+    let (address, address_color) = if running {
+        ("出口地址".to_string(), theme.text())
+    } else if let Some(error) = snap.error.clone() {
+        (error.chars().take(64).collect(), theme.error())
+    } else {
+        ("未连接内核".to_string(), theme.text_secondary())
+    };
     let exit = div()
         .flex()
         .flex_row()
@@ -1003,15 +1010,9 @@ fn intranet_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>)
     } else {
         stack.child(ui::spacer())
     };
-    let subtitle = if allow { format!("端口 {port}") } else { "已禁用".to_string() };
-    let row = div()
-        .id("allow-lan")
-        .cursor_pointer()
-        .on_click(cx.listener(|view, _event, _window, cx| {
-            view.send(Command::SetAllowLan(!view.snapshot.allow_lan));
-            cx.notify();
-        }))
-        .child(switch_row(icons::WIFI, "允许局域网", Some(subtitle), allow, &theme));
+    // Meow's live config has no allow-lan knob; report what the config runs.
+    let subtitle = if allow { format!("端口 {port}") } else { "未开放".to_string() };
+    let row = switch_row(icons::WIFI, "允许局域网", Some(subtitle), allow, &theme);
     card(density, &theme).child(stack.child(row)).into_any_element()
 }
 

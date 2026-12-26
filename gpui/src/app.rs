@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, point, px, rgba, size, AnyElement, App, Application, AppContext, Bounds, Context, Div,
-    FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, ScrollHandle,
-    Stateful, StatefulInteractiveElement, Styled, Task, Timer, TitlebarOptions, Window,
-    WindowAppearance, WindowBounds, WindowControlArea, WindowDecorations, WindowOptions,
+    div, ease_out_quint, point, px, rgba, size, Animation, AnimationExt, AnyElement, App,
+    Application, AppContext, Bounds, Context, Div, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Task,
+    Timer, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowControlArea,
+    WindowDecorations, WindowOptions,
 };
 
 use crate::icons::{self, Glyph};
@@ -228,6 +229,8 @@ pub struct AppShell {
     pub tools_page: Option<ToolsPage>,
     /// `networkSettingProvider.systemProxy` — the app's own switch.
     pub system_proxy: bool,
+    /// Whether the OS starts the app on login.
+    pub autostart: bool,
     pub editing: bool,
     /// The open add-subscription dialog, if any.
     pub dialog: Option<AddDialog>,
@@ -283,6 +286,7 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         usage_selected: None,
         tools_page: None,
         system_proxy: false,
+        autostart: crate::meow::process::autostart_enabled(),
         editing: false,
         dialog: None,
         hidden_slots: HashSet::new(),
@@ -623,6 +627,7 @@ impl AppShell {
             .items_center()
             .justify_center()
             .bg(rgba(0x00000066))
+            .with_animation("add-dialog-anim", Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()), |plate, delta| plate.opacity(delta))
             .child(
                 div()
                     .flex()
@@ -755,6 +760,7 @@ impl AppShell {
             .items_center()
             .justify_end()
             .bg(rgba(0x00000066))
+            .with_animation("slot-sheet-anim", Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()), |plate, delta| plate.opacity(delta))
             .child(
                 div()
                     .flex()

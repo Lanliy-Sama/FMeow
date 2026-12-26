@@ -83,6 +83,12 @@ fn run(endpoint: String, secret: Option<String>, commands: Receiver<Command>, sn
                 state.snap.settings = stored;
             }
         }
+        // Start the kernel the way the old app bundled its core: when nothing
+        // answers the controller yet, launch our own and let the probe loop
+        // reconnect every second.
+        if state.get("version").await.is_err() {
+            state.command(Command::Start).await;
+        }
         state.publish();
         loop {
             while let Ok(command) = commands.try_recv() {
@@ -204,6 +210,8 @@ impl Runtime {
         self.snap.log_level = text(&value, "log-level").unwrap_or_default();
         self.snap.mixed_port = number(&value, &["mixed-port"]).unwrap_or(0) as u16;
         self.snap.allow_lan = flag(&value, "allow-lan").unwrap_or(false);
+        self.snap.tcp_concurrent = flag(&value, "tcp-concurrent").unwrap_or(false);
+        self.snap.find_process_mode = text(&value, "find-process-mode").unwrap_or_default();
         self.snap.tun = value
             .get("tun")
             .and_then(|tun| tun.get("enable"))
@@ -356,7 +364,8 @@ impl Runtime {
         let result: anyhow::Result<()> = match command {
             Command::SetMode(mode) => api.patch_config(json!({ "mode": mode })).await,
             Command::SelectProxy { group, name } => api.select_proxy(&group, &name).await,
-            Command::SetAllowLan(value) => api.patch_config(json!({ "allow-lan": value })).await,
+            Command::SetTcpConcurrent(value) => api.patch_config(json!({ "tcp-concurrent": value })).await,
+            Command::SetFindProcessMode(mode) => api.patch_config(json!({ "find-process-mode": mode })).await,
             Command::SetTun(value) => api.patch_config(json!({ "tun": { "enable": value } })).await,
             Command::SetLogLevel(level) => api.patch_config(json!({ "log-level": level })).await,
             Command::CloseConnection(id) => api.close_connection(&id).await,
@@ -452,13 +461,21 @@ impl Runtime {
     }
 
     /// `meow -f <config> -d <home>` — where FMeow's `engine.start` spawned
-    /// its core. The binary and config come from the environment, so a
-    /// kernel the user runs elsewhere is left alone.
+    /// its core. The binary is the one beside the app or on PATH, the config
+    /// and data directory default beside the app; a kernel the user runs
+    /// elsewhere (env override) is left alone.
     fn launch(&mut self) {
-        let (Ok(binary), Ok(config)) = (std::env::var("MEOW_BIN"), std::env::var("MEOW_CONFIG")) else {
+        let binary = std::env::var("MEOW_BIN").ok().or_else(|| {
+            super::process::find_binary().map(|path| path.display().to_string())
+        }).unwrap_or_else(|| "meow".to_string());
+        let home = std::env::var("MEOW_HOME")
+            .unwrap_or_else(|_| super::process::default_home().display().to_string());
+        let config = std::env::var("MEOW_CONFIG")
+            .unwrap_or_else(|_| super::process::default_config().display().to_string());
+        if let Err(error) = super::process::ensure_config(std::path::Path::new(&config)) {
+            self.snap.error = Some(error.to_string().chars().take(160).collect());
             return;
-        };
-        let home = std::env::var("MEOW_HOME").unwrap_or_default();
+        }
         let launched = std::process::Command::new(binary)
             .arg("-f")
             .arg(config)

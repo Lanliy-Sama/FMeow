@@ -117,6 +117,8 @@ pub struct Snapshot {
     pub log_level: String,
     pub mixed_port: u16,
     pub allow_lan: bool,
+    pub tcp_concurrent: bool,
+    pub find_process_mode: String,
     pub tun: bool,
     /// Instant rates in bytes per second.
     pub up: u64,
@@ -174,7 +176,8 @@ pub enum Command {
     SetMode(String),
     SelectProxy { group: String, name: String },
     TestGroup { group: String },
-    SetAllowLan(bool),
+    SetTcpConcurrent(bool),
+    SetFindProcessMode(String),
     SetTun(bool),
     SetLogLevel(String),
     CloseConnection(String),

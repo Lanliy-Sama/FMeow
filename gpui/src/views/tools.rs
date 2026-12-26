@@ -223,14 +223,35 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyEl
         _ => 1,
     };
     let kernel = vec![
-        switch_row("tools-allow-lan", icons::WIFI, "允许局域网", format!("{} · 端口 {}", on_text(snap.allow_lan), snap.mixed_port), snap.allow_lan, &theme, cx, |view, cx| {
-            view.send(Command::SetAllowLan(!view.snapshot.allow_lan));
-            cx.notify();
-        }),
         switch_row("tools-tun", icons::VPN, "TUN 模式", on_text(snap.tun), snap.tun, &theme, cx, |view, cx| {
             view.send(Command::SetTun(!view.snapshot.tun));
             cx.notify();
         }),
+        switch_row("tools-tcp-concurrent", icons::BOLT, "并发连接", on_text(snap.tcp_concurrent), snap.tcp_concurrent, &theme, cx, |view, cx| {
+            view.send(Command::SetTcpConcurrent(!view.snapshot.tcp_concurrent));
+            cx.notify();
+        }),
+        pick_row(
+            "tools-find-process",
+            "进程匹配",
+            ui::segmented(
+                "tools-find-process-control",
+                &[ui::Segment::new("常开", None), ui::Segment::new("严格", None), ui::Segment::new("关闭", None)],
+                match snap.find_process_mode.as_str() {
+                    "off" => 2,
+                    "strict" => 1,
+                    _ => 0,
+                },
+                36.0,
+                &theme,
+                cx,
+                |view, index, cx| {
+                    view.send(Command::SetFindProcessMode(["always", "strict", "off"][index].to_string()));
+                    cx.notify();
+                },
+            ),
+            &theme,
+        ),
         pick_row(
             "tools-mode",
             "出站模式",
@@ -276,11 +297,18 @@ fn general(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyEl
             &theme,
         ),
     ];
-    let app = vec![switch_row("tools-system-proxy", icons::SHUFFLE, "系统代理", on_text(shell.system_proxy), shell.system_proxy, &theme, cx, |view, cx| {
-        view.system_proxy = !view.system_proxy;
-        view.send(Command::SetSystemProxy(view.system_proxy));
-        cx.notify();
-    })];
+    let app = vec![
+        switch_row("tools-system-proxy", icons::SHUFFLE, "系统代理", on_text(shell.system_proxy), shell.system_proxy, &theme, cx, |view, cx| {
+            view.system_proxy = !view.system_proxy;
+            view.send(Command::SetSystemProxy(view.system_proxy));
+            cx.notify();
+        }),
+        switch_row("tools-autostart", icons::POWER, "开机自启", on_text(shell.autostart), shell.autostart, &theme, cx, |view, cx| {
+            view.autostart = !view.autostart;
+            let _ = crate::meow::process::set_autostart(view.autostart);
+            cx.notify();
+        }),
+    ];
     body(
         "tools-general-scroll",
         shell,
