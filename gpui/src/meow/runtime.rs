@@ -76,6 +76,14 @@ fn run(endpoint: String, secret: Option<String>, commands: Receiver<Command>, sn
         tokio::spawn(pump_memory(client.clone(), Arc::clone(&memory)));
         let mut state = Runtime::new(client, snapshots, logs, memory);
         state.snap.local_ip = local_ip().unwrap_or_default();
+        // The app's persisted settings ride in every snapshot; fetch them once
+        // before the loop so the first frame already has them.
+        if let Ok(stored) = state.get("storage/fmeow").await {
+            if stored.is_object() {
+                state.snap.settings = stored;
+            }
+        }
+        state.publish();
         loop {
             while let Ok(command) = commands.try_recv() {
                 state.command(command).await;
@@ -387,6 +395,14 @@ impl Runtime {
                 return;
             }
             Command::AddSubscription { name, url } => api.add_subscription(&name, &url).await,
+            Command::RemoveSubscription(name) => api.remove_subscription(&name).await,
+            Command::StoreSettings(value) => {
+                let stored = api.store("fmeow", value.clone()).await;
+                if stored.is_ok() {
+                    self.snap.settings = value;
+                }
+                stored
+            }
             Command::SetSystemProxy(value) => {
                 super::process::set_system_proxy(value, self.snap.mixed_port);
                 Ok(())

@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use serde_json::Value;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProxyNode {
     pub name: String,
@@ -136,6 +138,9 @@ pub struct Snapshot {
     pub subscriptions: Vec<Subscription>,
     pub ledger: Ledger,
     pub local_ip: String,
+    /// `GET /storage/fmeow` — the app's persisted settings blob, `Null` until
+    /// the runtime has fetched it.
+    pub settings: Value,
 }
 
 impl Snapshot {
@@ -179,8 +184,12 @@ pub enum Command {
     RefreshAll,
     /// `POST /api/subscriptions {name, url}` — add a subscription.
     AddSubscription { name: String, url: String },
+    /// `DELETE /api/subscriptions/{name}` — remove a subscription.
+    RemoveSubscription(String),
     /// The app's system-proxy switch, applied to the OS settings.
     SetSystemProxy(bool),
     /// Drop every buffered log line.
     ClearLogs,
+    /// `PUT /storage/fmeow` — persist the app's settings blob.
+    StoreSettings(Value),
 }

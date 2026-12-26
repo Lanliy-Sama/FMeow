@@ -326,6 +326,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
                 )
                 .on_click(cx.listener(move |view, _event, _window, cx| {
                     view.seed = seed;
+                    view.save_settings();
                     cx.notify();
                 }))
                 .into_any_element()
@@ -356,6 +357,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
                     2 => Some(true),
                     _ => None,
                 };
+                view.save_settings();
                 cx.notify();
             },
         ),
@@ -363,6 +365,7 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
     );
     let black = switch_row("theme-black", icons::SUN, "纯黑", "深色下使用纯黑背景".to_string(), shell.pure_black, &theme, cx, |view, cx| {
         view.pure_black = !view.pure_black;
+        view.save_settings();
         cx.notify();
     });
     body(

@@ -83,12 +83,37 @@ fn card(profile: &Subscription, index: usize, width: f32, theme: &Theme, cx: &mu
     let secondary = theme.text_secondary();
     let hover = theme.ink_over(SurfaceLevel::Card.color(&theme.scheme));
     let name = profile.name.clone();
+    let url = profile.url.clone();
     let title = div()
         .flex()
         .flex_row()
         .items_center()
         .gap(px(8.0))
         .child(div().flex_1().min_w(px(0.0)).child(ui::line(name.clone(), AppTextStyle::Headline, true, theme.text())))
+        .child(ui::icon_button(
+            ("profile-edit", index),
+            icons::EDIT,
+            secondary,
+            theme.sidebar_hover(),
+            theme::BUTTON_COMPACT,
+            cx,
+            move |view, cx| {
+                view.dialog = Some(AddDialog::edit(cx, &name, &url));
+                cx.notify();
+            },
+        ))
+        .child(ui::icon_button(
+            ("profile-delete", index),
+            icons::DELETE,
+            secondary,
+            theme.sidebar_hover(),
+            theme::BUTTON_COMPACT,
+            cx,
+            move |view, cx| {
+                view.send(Command::RemoveSubscription(name.clone()));
+                cx.notify();
+            },
+        ))
         .child(ui::icon_button(
             ("profile-refresh", index),
             icons::REFRESH,

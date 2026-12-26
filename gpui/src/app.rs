@@ -171,6 +171,8 @@ pub struct AddDialog {
     pub url: String,
     /// 0 edits the name, 1 the URL.
     pub field: usize,
+    /// When editing, the subscription's original name (removed on confirm).
+    pub editing: Option<String>,
     pub name_focus: FocusHandle,
     pub url_focus: FocusHandle,
 }
@@ -181,6 +183,19 @@ impl AddDialog {
             name: String::new(),
             url: String::new(),
             field: 0,
+            editing: None,
+            name_focus: cx.focus_handle(),
+            url_focus: cx.focus_handle(),
+        }
+    }
+
+    /// Prefilled for renaming an existing subscription.
+    pub fn edit(cx: &Context<AppShell>, name: &str, url: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            url: url.to_string(),
+            field: 0,
+            editing: Some(name.to_string()),
             name_focus: cx.focus_handle(),
             url_focus: cx.focus_handle(),
         }
@@ -218,8 +233,12 @@ pub struct AppShell {
     pub dialog: Option<AddDialog>,
     /// The dashboard slots that are switched off (`widgetRegistry`).
     pub hidden_slots: HashSet<&'static str>,
+    /// The dashboard's slot order; empty follows `SLOTS`.
+    pub slot_order: Vec<&'static str>,
     /// Whether the dashboard's slot sheet is open.
     pub slot_sheet: bool,
+    /// Whether the persisted settings blob has been applied this run.
+    settings_loaded: bool,
     /// When the kernel was last seen — the status card's run time.
     pub connected_at: Option<std::time::Instant>,
     pub scroll: ScrollHandle,
@@ -267,7 +286,9 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         editing: false,
         dialog: None,
         hidden_slots: HashSet::new(),
+        slot_order: Vec::new(),
         slot_sheet: false,
+        settings_loaded: false,
         connected_at: None,
         scroll: ScrollHandle::new(),
         _pump: pump,
@@ -286,11 +307,86 @@ impl AppShell {
         } else if !snapshot.connected {
             self.connected_at = None;
         }
+        if !self.settings_loaded {
+            self.load_settings(&snapshot.settings);
+        }
         if self.logs_paused {
             // Frozen while paused: keep what is on screen.
             snapshot.logs = std::mem::take(&mut self.snapshot.logs);
         }
         self.snapshot = snapshot;
+        cx.notify();
+    }
+
+    /// Take the persisted settings once, when the runtime first reports them.
+    fn load_settings(&mut self, settings: &serde_json::Value) {
+        if !settings.is_object() {
+            return;
+        }
+        self.settings_loaded = true;
+        self.theme_dark = match settings.get("theme_dark") {
+            Some(serde_json::Value::Bool(value)) => Some(*value),
+            _ => None,
+        };
+        self.pure_black = settings.get("pure_black").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        self.seed = settings
+            .get("seed")
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| value as u32)
+            .unwrap_or(theme::SEEDS[0]);
+        if let Some(serde_json::Value::Array(slots)) = settings.get("hidden_slots") {
+            self.hidden_slots = slots.iter().filter_map(serde_json::Value::as_str).collect();
+        }
+        if let Some(serde_json::Value::Array(order)) = settings.get("slot_order") {
+            self.slot_order = order.iter().filter_map(serde_json::Value::as_str).collect();
+        }
+        self.log_filter = match settings.get("log_filter").and_then(serde_json::Value::as_str) {
+            Some("debug") => "debug",
+            Some("info") => "info",
+            Some("warning") => "warning",
+            Some("error") => "error",
+            _ => "all",
+        };
+    }
+
+    /// Persist the settings the kernel holds for this dashboard.
+    pub fn save_settings(&self) {
+        let mut slots: Vec<&str> = self.hidden_slots.iter().copied().collect();
+        slots.sort_unstable();
+        let value = serde_json::json!({
+            "theme_dark": self.theme_dark,
+            "pure_black": self.pure_black,
+            "seed": self.seed,
+            "hidden_slots": slots,
+            "slot_order": self.slot_order,
+            "log_filter": self.log_filter,
+        });
+        self.send(Command::StoreSettings(value));
+    }
+
+    /// The slots in display order: the saved order, then anything unlisted.
+    pub fn effective_order(&self) -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = crate::views::dashboard::SLOTS.iter().map(|(key, _)| *key).collect();
+        let mut order = Vec::new();
+        for key in self.slot_order.iter().copied() {
+            if let Some(at) = names.iter().position(|name| *name == key) {
+                order.push(names.remove(at));
+            }
+        }
+        order.extend(names);
+        order
+    }
+
+    /// Swap a slot with its neighbour in the effective order.
+    pub fn move_slot(&mut self, index: usize, delta: isize, cx: &mut Context<Self>) {
+        let mut order = self.effective_order();
+        let target = index as isize + delta;
+        if target < 0 || target >= order.len() as isize {
+            return;
+        }
+        order.swap(index, target as usize);
+        self.slot_order = order;
+        self.save_settings();
         cx.notify();
     }
 
@@ -309,12 +405,17 @@ impl AppShell {
         }
     }
 
-    /// `profiles/add.dart`'s confirm: a name and URL must both be present.
+    /// `profiles/add.dart`'s confirm: a name and URL must both be present;
+    /// an edit removes the original subscription first.
     pub fn confirm_add(&mut self) {
         let Some(dialog) = self.dialog.as_ref() else { return };
         let (name, url) = (dialog.name.trim().to_string(), dialog.url.trim().to_string());
+        let original = dialog.editing.clone();
         if name.is_empty() || url.is_empty() {
             return;
+        }
+        if let Some(original) = original {
+            self.send(Command::RemoveSubscription(original));
         }
         self.send(Command::AddSubscription { name, url });
         self.dialog = None;
@@ -570,31 +671,72 @@ impl AppShell {
     fn slot_sheet(&self, frame: &Frame, cx: &mut Context<Self>) -> AnyElement {
         let theme = &frame.theme;
         let secondary = theme.text_secondary();
-        let rows: Vec<AnyElement> = crate::views::dashboard::SLOTS
+        let rows: Vec<AnyElement> = self
+            .effective_order()
             .iter()
             .enumerate()
-            .map(|(index, (key, name))| {
+            .filter_map(|(index, key)| {
+                let (key, name) = *crate::views::dashboard::SLOTS.iter().find(|(name, _)| name == key)?;
                 let shown = !self.hidden_slots.contains(key);
-                let key = *key;
-                div()
-                    .id(("slot-row", index))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.0))
-                    .min_h(px(52.0))
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.sidebar_hover()))
-                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                        if !view.hidden_slots.remove(key) {
-                            view.hidden_slots.insert(key);
-                        }
-                        cx.notify();
-                    }))
-                    .child(div().flex_1().min_w(px(0.0)).child(ui::line(*name, AppTextStyle::Subheadline, false, theme.text())))
-                    .child(ui::line(if shown { "显示" } else { "已隐藏" }, AppTextStyle::Caption1, false, secondary))
-                    .child(ui::switch(theme, shown))
-                    .into_any_element()
+                Some(
+                    div()
+                        .id(("slot-row", index))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(12.0))
+                        .min_h(px(52.0))
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(theme.sidebar_hover()))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            if !view.hidden_slots.remove(key) {
+                                view.hidden_slots.insert(key);
+                            }
+                            view.save_settings();
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .child(ui::line(name, AppTextStyle::Subheadline, false, theme.text()))
+                                .child(ui::line(if shown { "显示" } else { "已隐藏" }, AppTextStyle::Caption1, false, secondary)),
+                        )
+                        .child(ui::switch(theme, shown))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .flex_col()
+                                .child(
+                                    ui::icon_button(
+                                        ("slot-up", index),
+                                        icons::CHEVRON_UP,
+                                        secondary,
+                                        theme.sidebar_hover(),
+                                        (24.0, 14.0),
+                                        cx,
+                                        move |view, cx| view.move_slot(index, -1, cx),
+                                    )
+                                    .on_click(cx.listener(move |_view, _event, _window, cx| cx.stop_propagation())),
+                                )
+                                .child(
+                                    ui::icon_button(
+                                        ("slot-down", index),
+                                        icons::CHEVRON_DOWN,
+                                        secondary,
+                                        theme.sidebar_hover(),
+                                        (24.0, 14.0),
+                                        cx,
+                                        move |view, cx| view.move_slot(index, 1, cx),
+                                    )
+                                    .on_click(cx.listener(move |_view, _event, _window, cx| cx.stop_propagation())),
+                                ),
+                        )
+                        .into_any_element(),
+                )
             })
             .collect();
         div()

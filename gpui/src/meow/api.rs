@@ -232,6 +232,33 @@ impl MeowApi {
         Ok(())
     }
 
+    /// `DELETE /api/subscriptions/{name}` — remove a subscription and what it
+    /// contributed.
+    pub async fn remove_subscription(&self, name: &str) -> Result<()> {
+        self.client
+            .empty(
+                reqwest::Method::DELETE,
+                &format!("api/subscriptions/{}", urlenc(name)),
+            )
+            .await?;
+        Ok(())
+    }
+
+    // -- storage.* ----------------------------------------------------------
+
+    /// `GET /storage/{key}` — a stored JSON value, `Value::Null` when unset.
+    pub async fn stored(&self, key: &str) -> Result<Value> {
+        self.client.get(&format!("storage/{}", urlenc(key))).await
+    }
+
+    /// `PUT /storage/{key}` — persist a JSON value (at most 1 MB).
+    pub async fn store(&self, key: &str, value: Value) -> Result<()> {
+        self.client
+            .send(reqwest::Method::PUT, &format!("storage/{}", urlenc(key)), value)
+            .await?;
+        Ok(())
+    }
+
     /// `GET /group/{name}/delay` — batch probe of a group's members;
     /// `{ "member": delay }` for those that passed.
     pub async fn group_delay(&self, name: &str, url: &str, timeout_ms: u32) -> Result<Value> {

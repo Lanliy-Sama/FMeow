@@ -263,8 +263,6 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
     let tables = unit * 3.0 + gap * 2.0;
     let groups = unit * 2.0 + gap;
 
-    let slots: [(&str, Build); 4] =
-        [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)];
     let mut rows: Vec<AnyElement> = Vec::new();
     if grid {
         let mut top: Vec<AnyElement> = Vec::new();
@@ -294,7 +292,14 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
             rows.push(row(heights.control, control));
         }
         let mut middle: Vec<AnyElement> = Vec::new();
-        for (key, build) in slots {
+        for key in shell.effective_order() {
+            let build = match key {
+                "intranet" => intranet_card,
+                "service" => service_card,
+                "profiles" => profiles_card,
+                "memory" => memory_card,
+                _ => continue,
+            };
             if let Some(placed) = place(key, span(1), build(shell, density, cx), cx) {
                 middle.push(placed);
             }
@@ -435,6 +440,7 @@ fn slot_frame(key: &'static str, shell: &AppShell, editing: bool, child: AnyElem
                 .on_click(cx.listener(move |view, _event, _window, cx| {
                     view.hidden_slots.insert(key);
                     view.slot_sheet = false;
+                    view.save_settings();
                     cx.notify();
                 }))
                 .child(icons::icon(icons::CLOSE, 14.0, theme.text_secondary())),

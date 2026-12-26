@@ -99,6 +99,7 @@ pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
             cx,
             |view, index, cx| {
                 view.log_filter = LEVELS[index].0;
+                view.save_settings();
                 cx.notify();
             },
         ))
