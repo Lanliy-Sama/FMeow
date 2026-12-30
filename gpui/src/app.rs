@@ -629,13 +629,23 @@ impl gpui::Render for AppShell {
             .flex_col()
             .bg(theme.page())
             .pt(px(header))
-            .child(
-                ui::page(title, page, actions, &theme, frame.width).with_animation(
-                    ("page-fade", self.page.index()),
-                    Animation::new(Duration::from_millis(160)),
-                    |page, delta| page.opacity(0.55 + 0.45 * delta),
-                ),
-            );
+            .child({
+                let content = ui::page(title, page, actions, &theme, frame.width);
+                let key = ("page-transition", self.page.index());
+                if self.tab_animation == 1 {
+                    content.with_animation(
+                        key,
+                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                        |page, delta| page.opacity(delta),
+                    )
+                } else {
+                    content.with_animation(
+                        key,
+                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                        |page, delta| page.opacity(0.55 + 0.45 * delta).pl(px((1.0 - delta) * 14.0)),
+                    )
+                }
+            });
         if mobile {
             main = main.child(self.mobile_bar(&frame, cx));
         }
