@@ -140,8 +140,8 @@ impl Runtime {
     /// A probe failed while down. While the kernel we launched is still
     /// coming up, say so instead of surfacing the raw connect error; once
     /// the process is gone, show what actually happened.
-    fn startup_message(&self, error: anyhow::Error) -> String {
-        let alive = match self.child.as_ref() {
+    fn startup_message(&mut self, error: anyhow::Error) -> String {
+        let alive = match self.child.as_mut() {
             Some(child) => matches!(child.try_wait(), Ok(None)),
             None => false,
         };
