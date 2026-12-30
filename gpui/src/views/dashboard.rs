@@ -37,6 +37,7 @@ pub const SLOTS: [(&'static str, &'static str); 14] = [
     ("groups", "代理组"),
     ("stats", "连接统计"),
     ("summary", "组概览"),
+    ("usage", "今日流量"),
 ];
 
 /// The bar's actions: the live status, and the edit toggle.
@@ -293,14 +294,17 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
         }
         let mut middle: Vec<AnyElement> = Vec::new();
         for key in shell.effective_order() {
-            let build = match key {
-                "intranet" => intranet_card,
-                "service" => service_card,
-                "profiles" => profiles_card,
-                "memory" => memory_card,
-                _ => continue,
+            if !["intranet", "service", "profiles", "memory", "usage"].contains(&key) {
+                continue;
+            }
+            let card: AnyElement = match key {
+                "intranet" => intranet_card(shell, density, cx),
+                "service" => service_card(shell, density, cx),
+                "profiles" => profiles_card(shell, density, cx),
+                "memory" => memory_card(shell, density, cx),
+                _ => usage_today_card(shell, density, cx),
             };
-            if let Some(placed) = place(key, span(1), build(shell, density, cx), cx) {
+            if let Some(placed) = place(key, span(1), card, cx) {
                 middle.push(placed);
             }
         }
@@ -354,10 +358,18 @@ fn desktop(shell: &AppShell, frame: &Frame, density: Density, cx: &mut Context<A
                 rows.push(row(heights.control, vec![placed]));
             }
         }
-        let slots: [(&'static str, Build); 4] =
-            [("intranet", intranet_card), ("service", service_card), ("profiles", profiles_card), ("memory", memory_card)];
-        for (key, build) in slots {
-            if let Some(placed) = place(key, half, build(shell, density, cx), cx) {
+        for key in shell.effective_order() {
+            if !["intranet", "service", "profiles", "memory", "usage"].contains(&key) {
+                continue;
+            }
+            let card: AnyElement = match key {
+                "intranet" => intranet_card(shell, density, cx),
+                "service" => service_card(shell, density, cx),
+                "profiles" => profiles_card(shell, density, cx),
+                "memory" => memory_card(shell, density, cx),
+                _ => usage_today_card(shell, density, cx),
+            };
+            if let Some(placed) = place(key, half, card, cx) {
                 rows.push(row(heights.middle, vec![placed]));
             }
         }
@@ -473,6 +485,9 @@ fn phone(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElem
     cards.push(show("tun", takeover_tile(shell, mobile, false, cx)));
     cards.push(show("intranet", intranet_card(shell, mobile, cx)));
     cards.push(show("profiles", profiles_card(shell, mobile, cx)));
+    if let Some(placed) = place("usage", flow, usage_today_card(shell, mobile, cx), cx) {
+        cards.push(Some(placed));
+    }
     cards.push(show("summary", groups_summary(shell, mobile)));
     cards.push(show("stats", stats_card(shell, mobile)));
     div()
@@ -1014,6 +1029,59 @@ fn intranet_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>)
     let subtitle = if allow { format!("端口 {port}") } else { "未开放".to_string() };
     let row = switch_row(icons::WIFI, "允许局域网", Some(subtitle), allow, &theme);
     card(density, &theme).child(stack.child(row)).into_any_element()
+}
+
+/// `UsageTodayCard` — today's total with a small seven-day bar sparkline.
+fn usage_today_card(shell: &AppShell, density: Density, cx: &mut Context<AppShell>) -> AnyElement {
+    let theme = shell.theme;
+    let d = theme.dashboard();
+    let days = &shell.snapshot.ledger.days;
+    let today = days.last().map(|day| day.total()).unwrap_or(0);
+    let (value, unit) = dashboard_traffic(today as f64);
+    let open = ui::icon_button("usage-open", icons::CHEVRON_FORWARD, theme.text_secondary(), theme.sidebar_hover(), (32.0, 18.0), cx, |view, cx| {
+        view.navigate(Page::Usage, cx);
+    });
+    let bars = days.iter().rev().take(7).collect::<Vec<_>>();
+    let peak = bars.iter().map(|day| day.total()).fold(1u64, u64::max) as f32;
+    let spark = bars.iter().rev().map(|day| {
+        let share = (day.total() as f32 / peak).clamp(0.0, 1.0);
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .flex()
+            .items_end()
+            .child(
+                div()
+                    .w_full()
+                    .h(relative(share.max(0.03)))
+                    .rounded_t(px(3.0))
+                    .bg(theme.primary()),
+            )
+    });
+    let head = header(icons::DATA_USAGE, "流量使用", &theme, vec![open.into_any_element()]);
+    let figure_row = div()
+        .flex()
+        .flex_row()
+        .items_baseline()
+        .gap(px(6.0))
+        .child(figure(value, AppTextStyle::Title2, theme.text()))
+        .child(ui::text(format!(" {unit}"), AppTextStyle::Footnote, true, theme.text_secondary()))
+        .child(
+            div()
+                .flex_none()
+                .px(px(7.0))
+                .py(px(2.0))
+                .rounded_full()
+                .bg(d.tone)
+                .child(ui::text("今日", AppTextStyle::Caption2, true, theme.text_secondary())),
+        );
+    let body = inset(density)
+        .gap(px(12.0))
+        .child(head)
+        .child(figure_row)
+        .child(div().flex_1().min_h(px(0.0)).flex().flex_row().items_end().gap(px(6.0)).children(spark));
+    card(density, &theme).child(body).into_any_element()
 }
 
 /// `ProfilesCard` — the profile in use.
