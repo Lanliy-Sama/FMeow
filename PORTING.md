@@ -109,9 +109,16 @@ WS 鉴权：upgrade 带 `Authorization: Bearer <secret>`，或 `?token=<secret>`
 鉴权失败返回 `{"message":"Unauthorized"}`。
 
 ## CI / Nightly
-- `nightly.yml`：push 到任意分支触发（同分支新推送取消旧跑）；windows-2022 / ubuntu-latest /
-  macos-latest 三平台 `cargo build --release`；artifact 上传后统一
-  `gh release delete Nightly --cleanup-tag || true` + `gh release create Nightly ... --prerelease --target $GITHUB_SHA`。
+- Rust Nightly + Cranelift 后端（`dtolnay/rust-toolchain@nightly` +
+  `rustc-codegen-cranelift-preview`，`gpui/.cargo/config.toml` 启用
+  `codegen-backend`，profile 取 `opt-level=2` / `panic=abort` / `strip` 的速度体积平衡档）。
+- 内置内核：动态解析 `meow-rs/meow-rs` 最新预发布（Nightly 等价物，`Prerelease-Alpha`
+  的 `meow-alpha-<sha>-<target>` 产物），与应用二进制同目录安装。
+- 安装包（每平台仅出安装器，无便携包）：Windows Inno Setup `FMeow-setup-*.exe`、
+  macOS `FMeow-*-macos.dmg`、Linux `fmeow_*_amd64.deb` + `.rpm` + `.AppImage`。
+- `nightly.yml`：push 到任意分支触发（同分支新推送取消旧跑）；artifact 只收安装包文件，
+  发布 job 统一 `gh release delete Nightly --cleanup-tag || true` +
+  `gh release create Nightly ... --prerelease --target $GITHUB_SHA`；macOS 排队取消时容错跳过。
 
 ## 落库顺序
 协作邀请已于 2026-12-20 接受（`PATCH /user/repository_invitations/352713061`，`push=True`）。
@@ -131,7 +138,33 @@ Git Data API 单次原子提交落库（blob SHA 校验），此后每轮编译�
 - 保留：`gpui/`、`services/helper`（Rust）、`assets*`（图像数据）、`site/` +
   `tool/` 的 shell/JS 站点脚本、`changelog*`、AI 配置目录。
 
-## 风险
+## 与原版逐项对照报告（2026-12-30 审计）
+
+对照 `lib/` 下 140 个视图文件、8 个页面与设置项逐项核验：
+
+| 原版特性 | GPUI 状态 |
+|---|---|
+| 导航（`PageLabel` 9 项：dashboard/proxies/profiles/tools/logs/requests/resources/usage/dns） | 8 页已实现；`dns` 在原版中仅为未启用标签（`navigation.dart` 不产生该导航项），故不缺 |
+| 仪表盘 4 列网格 / 双列流式 / 手机列表 + 行高/断点/间距 | 1:1 还原（`theme.rs` 常量直接采自 `layout.dart`） |
+| 仪表盘 12 类卡片（status/networkSpeed/outboundMode/vpnButton/networkTakeover/serviceStatus/profiles/proxyGroups/connectionStats/intranetIp/memoryInfo/usageToday） | 全部实现，含 `usageToday` 今日流量与 7 日柱图；槽位显隐/排序/替换表可用 |
+| 代理页 tab/list 双模式、组标签条、节点卡、延迟测试、排序/密度/隐藏超时 | 泳道+节点卡+测速+折叠已完成；排序/布局/隐藏超时菜单已补齐；tab 模式与标签条未做 |
+| 配置页订阅卡网格、添加/编辑/删除/刷新 | 全部实现（含 `POST`/`DELETE /api/subscriptions`） |
+| 请求页连接表、单条关闭、全部关闭 | 已实现；请求详情/HTTP 抓包/DNS 记录子页未做 |
+| 日志页表格、等级筛选、暂停/清空 | 已实现；来源筛选与堆叠卡视图未做 |
+| 流量使用页日/周/月、汇总环、趋势柱、主机/策略/接口三维度排行 | 全部实现 |
+| 资源页、关于页 | 已实现 |
+| 工具枢纽设置项（语言/主题/热键/备份恢复/高级配置/常规/免责声明/开发者/关于） | 全部实现；TUN 子页额外对齐 Meow 真实 PATCH 面 |
+| 常规设置 6 组（启动与后台/请求/入站/连接/核心/日志） | 按原版重新分组，真实 Meow 字段全部接通；Meow REST 不暴露的字段（端口热改、allow-lan、认证账号）如实不提供假开关 |
+| 主题设置 9 项（模式/纯黑/主题色/导航栏/标签动画/液态玻璃/侧栏模糊/列表图标/字体/字号） | 模式/纯黑/8 种子/导航栏/标签动画/玻璃三档/侧栏模糊/实心图标已实现；字体与字号滑块未做 |
+| 动画 | 页面切换滑动/淡入、对话框与槽位表 200ms 淡入、侧栏 250ms 展开；原版卡片微交互（edit sway/lift）未做 |
+| 液态玻璃 | `WindowBackgroundAppearance::Blurred` + 半透明表面 + 三档开关 + 持久化 |
+| 内核与启动 | 自动拉起内置 meow-rs 预发布内核、CREATE_NO_WINDOW 无黑框、启动中友好文案 |
+| 打包 | Inno / DMG / deb / rpm / AppImage 安装器，永久 Rust Nightly + Cranelift |
+
+未达 100% 的部分（Meow REST 无法提供或属次级编辑面）：
+- 配置编辑器/预览、自定义代理/规则/脚本/MITM/Tailscale 编辑页（原版约 60 个 Dart 文件，依赖 Concord 私有 RPC 与配置文件写入）
+- 字体选择、字号滑块、标签条 tab 模式、请求详情抓包、槽位拖拽手势（现为按钮排序）
+- 免责声明首次启动强制同意弹窗（现为工具页可查看）
 - `gpui` crate 版本与平台依赖（Linux 需要 vulkan/fontconfig 等）在 Action 里以 apt 步骤解决。
 - meow-rs 扩展端点（/statistics /traffic/ledger /logbook 等）已按官方文档核对；如 kernel 版本变动需回归。
 - macOS runner 排队慢：发布 job 已容忍单平台缺席（`if: always()`），产物可能只有两平台。
