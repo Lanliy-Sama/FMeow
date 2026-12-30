@@ -146,6 +146,12 @@ pub enum ToolsPage {
     Tun,
     Theme,
     About,
+    Disclaimer,
+    Developer,
+    Advanced,
+    Language,
+    Backup,
+    Hotkey,
 }
 
 impl ToolsPage {
@@ -155,6 +161,12 @@ impl ToolsPage {
             ToolsPage::Tun => "TUN 模式",
             ToolsPage::Theme => "主题",
             ToolsPage::About => "关于",
+            ToolsPage::Disclaimer => "免责声明",
+            ToolsPage::Developer => "开发者模式",
+            ToolsPage::Advanced => "高级配置",
+            ToolsPage::Language => "语言",
+            ToolsPage::Backup => "备份与恢复",
+            ToolsPage::Hotkey => "快捷键管理",
         }
     }
 }
@@ -249,6 +261,8 @@ pub struct AppShell {
     pub autostart: bool,
     /// Liquid glass: blurred window with translucent surfaces.
     pub glass: bool,
+    /// The selected locale code (`zh`, `en`, …).
+    pub locale: String,
     pub editing: bool,
     /// The open add-subscription dialog, if any.
     pub dialog: Option<AddDialog>,
@@ -306,6 +320,7 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         system_proxy: false,
         autostart: crate::meow::process::autostart_enabled(),
         glass: true,
+        locale: "zh".to_string(),
         editing: false,
         dialog: None,
         hidden_slots: HashSet::new(),
@@ -320,7 +335,18 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
 
 impl ToolsPage {
     /// `_getSettingList` order, then the pages of `_getOtherList`.
-    pub const ALL: [ToolsPage; 4] = [ToolsPage::General, ToolsPage::Tun, ToolsPage::Theme, ToolsPage::About];
+    pub const ALL: [ToolsPage; 10] = [
+        ToolsPage::Language,
+        ToolsPage::Theme,
+        ToolsPage::Hotkey,
+        ToolsPage::Backup,
+        ToolsPage::Advanced,
+        ToolsPage::General,
+        ToolsPage::Tun,
+        ToolsPage::Disclaimer,
+        ToolsPage::Developer,
+        ToolsPage::About,
+    ];
 }
 
 impl AppShell {
@@ -353,6 +379,11 @@ impl AppShell {
         };
         self.pure_black = settings.get("pure_black").and_then(serde_json::Value::as_bool).unwrap_or(false);
         self.glass = settings.get("glass").and_then(serde_json::Value::as_bool).unwrap_or(true);
+        self.locale = settings
+            .get("locale")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("zh")
+            .to_string();
         self.seed = settings
             .get("seed")
             .and_then(serde_json::Value::as_u64)
@@ -393,6 +424,7 @@ impl AppShell {
             "hidden_slots": slots,
             "slot_order": self.slot_order,
             "glass": self.glass,
+            "locale": self.locale,
             "log_filter": self.log_filter,
         });
         self.send(Command::StoreSettings(value));
