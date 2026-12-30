@@ -128,10 +128,26 @@ pub fn render(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
                 view.usage_selected = None;
                 cx.notify();
             },
+        ))
+        .child(ui::segmented(
+            "usage-dimension",
+            &[
+                ui::Segment::new("主机", None),
+                ui::Segment::new("策略", None),
+                ui::Segment::new("接口", None),
+            ],
+            shell.usage_dimension,
+            36.0,
+            &theme,
+            cx,
+            |view, index, cx| {
+                view.usage_dimension = index;
+                cx.notify();
+            },
         ));
     let summary = summary_card(shell, &bars, &theme);
     let trend = trend_card(shell, &bars, wide, &theme, cx);
-    let ranking = ranking_card(shell, &theme);
+    let ranking = ranking_card(shell, &theme, shell.usage_dimension);
     let body: Div = if wide {
         div()
             .flex()
@@ -352,14 +368,24 @@ fn legend_item(name: &str, ink: gpui::Hsla, secondary: gpui::Hsla) -> Div {
 }
 
 /// `UsageRank` — the hosts that moved the most, each with its share.
-fn ranking_card(shell: &AppShell, theme: &Theme) -> AnyElement {
+fn ranking_card(shell: &AppShell, theme: &Theme, dimension: usize) -> AnyElement {
     let d = theme.dashboard();
     let secondary = theme.text_secondary();
-    let mut hosts: Vec<&Rank> = shell.snapshot.ledger.hosts.iter().collect();
-    hosts.sort_by(|a, b| b.total().cmp(&a.total()));
-    hosts.truncate(12);
-    let peak = hosts.first().map(|host| host.total()).unwrap_or(1).max(1) as f32;
-    let list = div().flex().flex_col().children(hosts.into_iter().enumerate().map(|(index, host)| {
+    let rows = match dimension {
+        1 => &shell.snapshot.ledger.policies,
+        2 => &shell.snapshot.ledger.interfaces,
+        _ => &shell.snapshot.ledger.hosts,
+    };
+    let title = match dimension {
+        1 => "策略排行",
+        2 => "接口排行",
+        _ => "主机排行",
+    };
+    let mut ranked: Vec<&Rank> = rows.iter().collect();
+    ranked.sort_by(|a, b| b.total().cmp(&a.total()));
+    ranked.truncate(12);
+    let peak = ranked.first().map(|host| host.total()).unwrap_or(1).max(1) as f32;
+    let list = div().flex().flex_col().children(ranked.into_iter().enumerate().map(|(index, host)| {
         let share = (host.total() as f32 / peak).clamp(0.0, 1.0);
         let (value, unit) = traffic(host.total() as f64);
         div()
@@ -380,7 +406,7 @@ fn ranking_card(shell: &AppShell, theme: &Theme) -> AnyElement {
             .child(div().flex().w_full().h(px(theme::USAGE_RANK_BAR_HEIGHT)).rounded_full().bg(d.tone2).child(div().flex_none().h_full().rounded_full().bg(theme.primary()).w(relative(share))))
     }));
     card(theme)
-        .child(head("主机排行", theme, Vec::new()))
+        .child(head(title, theme, Vec::new()))
         .child(ui::gap_h(2.0))
         .child(list)
         .into_any_element()

@@ -44,6 +44,48 @@ pub fn actions(shell: &AppShell, _frame: &Frame, cx: &mut Context<AppShell>) -> 
         )
         .into_any_element(),
         ui::icon_button(
+            "proxies-sort",
+            icons::SORT,
+            color,
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.proxy_sort = (view.proxy_sort + 1) % 3;
+                view.save_settings();
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button(
+            "proxies-layout",
+            icons::DASHBOARD,
+            color,
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.proxy_layout = (view.proxy_layout + 1) % 3;
+                view.save_settings();
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button(
+            "proxies-hide-timeout",
+            icons::FILTER,
+            if shell.hide_timeout_proxies { theme.primary() } else { color },
+            hover,
+            theme::BUTTON_BAR,
+            cx,
+            |view, cx| {
+                view.hide_timeout_proxies = !view.hide_timeout_proxies;
+                view.save_settings();
+                cx.notify();
+            },
+        )
+        .into_any_element(),
+        ui::icon_button(
             "proxies-test",
             icons::BOLT,
             if testing { theme.primary() } else { color },
@@ -207,18 +249,33 @@ fn kind_label(kind: &str) -> &'static str {
     }
 }
 
-/// The grid of cards — `getProxiesColumns` across the lane.
+/// The grid of cards — `getProxiesColumns` across the lane, with the sort,
+/// density and hide-timeout options of `views/proxies/proxies.dart`.
 fn members(shell: &AppShell, group: &Group, lane: f32, serial: usize, cx: &mut Context<AppShell>) -> AnyElement {
     let spacing = theme::PROXY_GRID_SPACING;
-    let columns = theme::proxies_columns(lane, ProxiesLayout::Standard);
+    let layout = match shell.proxy_layout {
+        0 => ProxiesLayout::Tight,
+        2 => ProxiesLayout::Loose,
+        _ => ProxiesLayout::Standard,
+    };
+    let columns = theme::proxies_columns(lane, layout);
     let width = ((lane - spacing * (columns - 1) as f32) / columns as f32).max(0.0);
+    let mut names = group.all.clone();
+    match shell.proxy_sort {
+        1 => names.sort_by_key(|name| shell.snapshot.delay_of(name).unwrap_or(i32::MAX)),
+        2 => names.sort(),
+        _ => {}
+    }
+    if shell.hide_timeout_proxies {
+        names.retain(|name| shell.snapshot.delay_of(name).is_some_and(|delay| delay >= 0));
+    }
     div()
         .flex()
         .flex_row()
         .flex_wrap()
         .gap(px(spacing))
         .w_full()
-        .children(group.all.iter().enumerate().map(|(offset, name)| {
+        .children(names.iter().enumerate().map(|(offset, name)| {
             proxy_card(shell, group, name, serial + offset, width, cx)
         }))
         .into_any_element()

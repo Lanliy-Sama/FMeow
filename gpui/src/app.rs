@@ -254,6 +254,14 @@ pub struct AppShell {
     pub usage_period: UsagePeriod,
     pub usage_offset: usize,
     pub usage_selected: Option<usize>,
+    /// 0 = hosts, 1 = policies, 2 = interfaces.
+    pub usage_dimension: usize,
+    /// 0 = default, 1 = delay, 2 = name.
+    pub proxy_sort: usize,
+    /// 0 = tight, 1 = standard, 2 = loose.
+    pub proxy_layout: usize,
+    /// Hide timed-out proxy nodes.
+    pub hide_timeout_proxies: bool,
     pub tools_page: Option<ToolsPage>,
     /// `networkSettingProvider.systemProxy` — the app's own switch.
     pub system_proxy: bool,
@@ -324,6 +332,10 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         usage_period: UsagePeriod::Day,
         usage_offset: 0,
         usage_selected: None,
+        usage_dimension: 0,
+        proxy_sort: 0,
+        proxy_layout: 1,
+        hide_timeout_proxies: false,
         tools_page: None,
         system_proxy: false,
         autostart: crate::meow::process::autostart_enabled(),
@@ -397,6 +409,10 @@ impl AppShell {
         self.tab_animation = settings.get("tab_animation").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(0);
         self.sidebar_blur = settings.get("sidebar_blur").and_then(serde_json::Value::as_bool).unwrap_or(true);
         self.filled_icons = settings.get("filled_icons").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        self.usage_dimension = settings.get("usage_dimension").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(0);
+        self.proxy_sort = settings.get("proxy_sort").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(0);
+        self.proxy_layout = settings.get("proxy_layout").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(1);
+        self.hide_timeout_proxies = settings.get("hide_timeout_proxies").and_then(serde_json::Value::as_bool).unwrap_or(false);
         self.locale = settings
             .get("locale")
             .and_then(serde_json::Value::as_str)
@@ -445,6 +461,10 @@ impl AppShell {
             "glass_mode": self.glass_mode,
             "floating_bar": self.floating_bar,
             "tab_animation": self.tab_animation,
+            "usage_dimension": self.usage_dimension,
+            "proxy_sort": self.proxy_sort,
+            "proxy_layout": self.proxy_layout,
+            "hide_timeout_proxies": self.hide_timeout_proxies,
             "sidebar_blur": self.sidebar_blur,
             "filled_icons": self.filled_icons,
             "locale": self.locale,
