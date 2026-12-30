@@ -674,8 +674,68 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
         view.save_settings();
         cx.notify();
     });
-    let glass = switch_row("theme-glass", icons::LAYERS, "液态玻璃", "窗口背景模糊与半透明表面".to_string(), shell.glass, &theme, cx, |view, cx| {
-        view.glass = !view.glass;
+    let glass = pick_row(
+        "theme-glass",
+        "液态玻璃",
+        ui::segmented(
+            "theme-glass-control",
+            &[ui::Segment::new("关闭", None), ui::Segment::new("标准", None), ui::Segment::new("极致", None)],
+            shell.glass_mode,
+            36.0,
+            &theme,
+            cx,
+            |view, index, cx| {
+                view.glass_mode = index;
+                view.glass = index > 0;
+                view.save_settings();
+                cx.notify();
+            },
+        ),
+        &theme,
+    );
+    let nav_bar = pick_row(
+        "theme-nav-bar",
+        "导航栏样式",
+        ui::segmented(
+            "theme-nav-bar-control",
+            &[ui::Segment::new("悬浮", None), ui::Segment::new("停靠", None)],
+            shell.floating_bar as usize,
+            36.0,
+            &theme,
+            cx,
+            |view, index, cx| {
+                view.floating_bar = index == 0;
+                view.save_settings();
+                cx.notify();
+            },
+        ),
+        &theme,
+    );
+    let tab_anim = pick_row(
+        "theme-tab-anim",
+        "标签动画",
+        ui::segmented(
+            "theme-tab-anim-control",
+            &[ui::Segment::new("滑动", None), ui::Segment::new("淡入", None)],
+            shell.tab_animation,
+            36.0,
+            &theme,
+            cx,
+            |view, index, cx| {
+                view.tab_animation = index;
+                view.save_settings();
+                cx.notify();
+            },
+        ),
+        &theme,
+    );
+    let sidebar_blur = switch_row("theme-sidebar-blur", icons::LAYERS, "侧栏背景模糊", on_text(shell.sidebar_blur), shell.sidebar_blur, &theme, cx, |view, cx| {
+        view.sidebar_blur = !view.sidebar_blur;
+        view.save_settings();
+        cx.notify();
+    });
+    let filled_icons = switch_row("theme-filled-icons", icons::NODE_GROUP, "列表实心图标", on_text(shell.filled_icons), shell.filled_icons, &theme, cx, |view, cx| {
+        view.filled_icons = !view.filled_icons;
         view.save_settings();
         cx.notify();
     });
@@ -684,8 +744,9 @@ fn theme_page(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> An
         shell,
         frame,
         vec![
-            section("外观", &theme, vec![appearance, black, glass]),
+            section("外观", &theme, vec![appearance, black, nav_bar, tab_anim, glass]),
             section("主题色", &theme, vec![swatches.into_any_element()]),
+            section("细节", &theme, vec![sidebar_blur, filled_icons]),
         ],
     )
 }

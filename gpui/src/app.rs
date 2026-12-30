@@ -261,6 +261,14 @@ pub struct AppShell {
     pub autostart: bool,
     /// Liquid glass: blurred window with translucent surfaces.
     pub glass: bool,
+    /// 0 = none, 1 = standard, 2 = ultra.
+    pub glass_mode: usize,
+    /// True for the floating bottom bar, false for docked.
+    pub floating_bar: bool,
+    /// 0 = slide, 1 = fade.
+    pub tab_animation: usize,
+    pub sidebar_blur: bool,
+    pub filled_icons: bool,
     /// The selected locale code (`zh`, `en`, …).
     pub locale: String,
     pub editing: bool,
@@ -320,6 +328,11 @@ pub fn app_shell(cx: &mut Context<AppShell>) -> AppShell {
         system_proxy: false,
         autostart: crate::meow::process::autostart_enabled(),
         glass: true,
+        glass_mode: 1,
+        floating_bar: true,
+        tab_animation: 0,
+        sidebar_blur: true,
+        filled_icons: false,
         locale: "zh".to_string(),
         editing: false,
         dialog: None,
@@ -379,6 +392,11 @@ impl AppShell {
         };
         self.pure_black = settings.get("pure_black").and_then(serde_json::Value::as_bool).unwrap_or(false);
         self.glass = settings.get("glass").and_then(serde_json::Value::as_bool).unwrap_or(true);
+        self.glass_mode = settings.get("glass_mode").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(1);
+        self.floating_bar = settings.get("floating_bar").and_then(serde_json::Value::as_bool).unwrap_or(true);
+        self.tab_animation = settings.get("tab_animation").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(0);
+        self.sidebar_blur = settings.get("sidebar_blur").and_then(serde_json::Value::as_bool).unwrap_or(true);
+        self.filled_icons = settings.get("filled_icons").and_then(serde_json::Value::as_bool).unwrap_or(false);
         self.locale = settings
             .get("locale")
             .and_then(serde_json::Value::as_str)
@@ -424,6 +442,11 @@ impl AppShell {
             "hidden_slots": slots,
             "slot_order": self.slot_order,
             "glass": self.glass,
+            "glass_mode": self.glass_mode,
+            "floating_bar": self.floating_bar,
+            "tab_animation": self.tab_animation,
+            "sidebar_blur": self.sidebar_blur,
+            "filled_icons": self.filled_icons,
             "locale": self.locale,
             "log_filter": self.log_filter,
         });
@@ -525,7 +548,9 @@ impl gpui::Render for AppShell {
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
-        self.theme = Theme::with_glass(self.seed, dark, self.pure_black, self.glass);
+        let mut theme = Theme::with_glass_level(self.seed, dark, self.pure_black, self.glass_mode);
+        theme.sidebar_blur = self.sidebar_blur;
+        self.theme = theme;
         let theme = self.theme;
         let mode = theme::view_mode(width);
         let mobile = mode == ViewMode::Mobile;

@@ -210,6 +210,10 @@ pub struct Theme {
     /// Liquid glass: the window blurs what is behind it and the big surfaces
     /// turn translucent.
     pub glass: bool,
+    /// 0 = off, 1 = standard, 2 = ultra.
+    pub glass_mode: usize,
+    /// The sidebar's own background blur.
+    pub sidebar_blur: bool,
 }
 
 impl Theme {
@@ -218,13 +222,18 @@ impl Theme {
     }
 
     pub fn with_glass(seed: u32, dark: bool, pure_black: bool, glass: bool) -> Self {
+        Self::with_glass_level(seed, dark, pure_black, if glass { 1 } else { 0 })
+    }
+
+    /// `glass_mode`: 0 off, 1 standard, 2 ultra (the thinnest surfaces).
+    pub fn with_glass_level(seed: u32, dark: bool, pure_black: bool, glass_mode: usize) -> Self {
         let mut scheme = Scheme::load(seed, dark);
         // `toPureBlack`: the two darkest neutrals go fully black.
         if dark && pure_black {
             scheme.surface = 0xFF000000;
             scheme.surface_lowest = 0xFF000000;
         }
-        Self { scheme, pure_black, glass }
+        Self { scheme, pure_black, glass: glass_mode > 0, glass_mode, sidebar_blur: true }
     }
 
     pub fn dark(&self) -> bool {
@@ -232,9 +241,16 @@ impl Theme {
     }
 
     /// A surface painted over the blurred window: translucent when the glass
-    /// is on, opaque otherwise.
+    /// is on, opaque otherwise; ultra glass thins the big surfaces further.
     fn frosted(&self, argb: u32, alpha: f32) -> Hsla {
-        if self.glass { ca(argb, alpha) } else { c(argb) }
+        if !self.glass {
+            return c(argb);
+        }
+        let factor = match self.glass_mode {
+            2 => 0.80,
+            _ => 1.0,
+        };
+        ca(argb, alpha * factor)
     }
 
     pub fn page(&self) -> Hsla { self.frosted(SurfaceLevel::Page.color(&self.scheme), 0.72) }
@@ -242,7 +258,7 @@ impl Theme {
     pub fn block(&self) -> Hsla { self.frosted(SurfaceLevel::Block.color(&self.scheme), 0.80) }
     pub fn inset(&self) -> Hsla { self.frosted(SurfaceLevel::Inset.color(&self.scheme), 0.72) }
     pub fn floating(&self) -> Hsla { c(SurfaceLevel::Page.floating_color(&self.scheme)) }
-    pub fn chrome(&self) -> Hsla { self.frosted(chrome_surface(&self.scheme), 0.66) }
+    pub fn chrome(&self) -> Hsla { self.frosted(chrome_surface(&self.scheme), if self.sidebar_blur { 0.66 } else { 1.0 }) }
 
     pub fn primary(&self) -> Hsla { c(self.scheme.primary) }
     pub fn on_primary(&self) -> Hsla { c(self.scheme.on_primary) }
