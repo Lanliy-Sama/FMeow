@@ -7,7 +7,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, canvas, point, px, AnyElement, App, Bounds, Context, Div, Hsla, InteractiveElement,
+    div, canvas, point, px, relative, AnyElement, App, Bounds, Context, Div, Hsla, InteractiveElement,
     IntoElement, ParentElement, PathBuilder, Pixels, StatefulInteractiveElement, Styled, Window,
 };
 
@@ -22,7 +22,7 @@ use crate::ui;
 type Build = fn(&AppShell, Density, &mut Context<AppShell>) -> AnyElement;
 
 /// The dashboard's slots, in `widgetRegistry` order: key and label.
-pub const SLOTS: [(&'static str, &'static str); 14] = [
+pub const SLOTS: [(&'static str, &'static str); 15] = [
     ("status", "状态"),
     ("upload", "上传速率"),
     ("download", "下载速率"),
@@ -485,9 +485,7 @@ fn phone(shell: &AppShell, frame: &Frame, cx: &mut Context<AppShell>) -> AnyElem
     cards.push(show("tun", takeover_tile(shell, mobile, false, cx)));
     cards.push(show("intranet", intranet_card(shell, mobile, cx)));
     cards.push(show("profiles", profiles_card(shell, mobile, cx)));
-    if let Some(placed) = place("usage", flow, usage_today_card(shell, mobile, cx), cx) {
-        cards.push(Some(placed));
-    }
+    cards.push(show("usage", usage_today_card(shell, mobile, cx)));
     cards.push(show("summary", groups_summary(shell, mobile)));
     cards.push(show("stats", stats_card(shell, mobile)));
     div()
@@ -1037,7 +1035,7 @@ fn usage_today_card(shell: &AppShell, density: Density, cx: &mut Context<AppShel
     let d = theme.dashboard();
     let days = &shell.snapshot.ledger.days;
     let today = days.last().map(|day| day.total()).unwrap_or(0);
-    let (value, unit) = dashboard_traffic(today as f64);
+    let (value, unit) = traffic(today as f64);
     let open = ui::icon_button("usage-open", icons::CHEVRON_FORWARD, theme.text_secondary(), theme.sidebar_hover(), (32.0, 18.0), cx, |view, cx| {
         view.navigate(Page::Usage, cx);
     });
